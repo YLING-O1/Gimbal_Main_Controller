@@ -23,8 +23,8 @@ typedef enum
 typedef struct
 {
     float Ammo_Heat;
-    float Heat_Limit_Max;
-    float Heat_CD;
+    float Heat_Limit_Max;//无裁判情况下使用的热量上限。组合调用时，将它传给热量控制算法，用于计算剩余热量空间
+    float Heat_CD;//后备冷却速率
     float Friction_Ready_Omega;
     float Shot_Current_High;
     float Shot_Current_Low;

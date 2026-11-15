@@ -6,10 +6,10 @@
 #define HEAT_CONTROL_FLOAT_EPSILON (1.0e-6f)
 
 /**
- * @brief 返回两个浮点数中的较大值。
- * @param a 第一个输入值。
- * @param b 第二个输入值。
- * @return 较大值。
+ * @brief 返回两个浮点数中的较大值
+ * @param a 第一个输入值
+ * @param b 第二个输入值
+ * @return 较大值
  */
 static float Heat_Control_Max(float a, float b)
 {
@@ -17,11 +17,11 @@ static float Heat_Control_Max(float a, float b)
 }
 
 /**
- * @brief 将浮点数限制到指定闭区间。
- * @param value 待限制数值。
- * @param minimum 最小值。
- * @param maximum 最大值。
- * @return 限幅结果。
+ * @brief 将浮点数限制到指定闭区间
+ * @param value 待限制数值
+ * @param minimum 最小值
+ * @param maximum 最大值
+ * @return 限幅结果
  */
 static float Heat_Control_Clamp(float value, float minimum, float maximum)
 {
@@ -37,9 +37,9 @@ static float Heat_Control_Clamp(float value, float minimum, float maximum)
 }
 
 /**
- * @brief 判断浮点数是否为有限的非负数。
- * @param value 待检查数值。
- * @return 合法返回 1，否则返回 0。
+ * @brief 判断浮点数是否为有限的非负数
+ * @param value 待检查数值
+ * @return 合法返回 1，否则返回 0
  */
 static uint8_t Heat_Control_Is_Finite_Nonnegative(float value)
 {
@@ -48,9 +48,9 @@ static uint8_t Heat_Control_Is_Finite_Nonnegative(float value)
 }
 
 /**
- * @brief 判断浮点数是否为有限的正数。
- * @param value 待检查数值。
- * @return 合法返回 1，否则返回 0。
+ * @brief 判断浮点数是否为有限的正数
+ * @param value 待检查数值
+ * @return 合法返回 1，否则返回 0
  */
 static uint8_t Heat_Control_Is_Finite_Positive(float value)
 {
@@ -59,9 +59,9 @@ static uint8_t Heat_Control_Is_Finite_Positive(float value)
 }
 
 /**
- * @brief 对毫秒数据年龄执行饱和加一。
- * @param value 当前年龄。
- * @return 加一结果；到达上限后保持 UINT32_MAX。
+ * @brief 对毫秒数据年龄执行饱和加一
+ * @param value 当前年龄
+ * @return 加一结果；到达上限后保持 UINT32_MAX
  */
 static uint32_t Heat_Control_Saturating_Increment(uint32_t value)
 {
@@ -69,9 +69,9 @@ static uint32_t Heat_Control_Saturating_Increment(uint32_t value)
 }
 
 /**
- * @brief 检查热量控制配置是否合法。
- * @param config 待检查配置。
- * @return 合法返回 1，否则返回 0。
+ * @brief 检查热量控制配置是否合法
+ * @param config 待检查配置
+ * @return 合法返回 1，否则返回 0
  */
 static uint8_t Heat_Control_Config_Is_Valid(
     const Struct_Heat_Control_Config *config)
@@ -88,9 +88,9 @@ static uint8_t Heat_Control_Config_Is_Valid(
 }
 
 /**
- * @brief 根据热量余量计算允许弹频。
- * @param heat_control 算法对象。
- * @return 热量限制后的弹频，单位发/s。
+ * @brief 根据热量余量计算允许弹频
+ * @param heat_control 算法对象
+ * @return 热量限制后的弹频，单位发/s
  */
 static float Heat_Control_Calculate_Allowed_Frequency(
     const Struct_Heat_Control *heat_control)
@@ -126,8 +126,8 @@ static float Heat_Control_Calculate_Allowed_Frequency(
 }
 
 /**
- * @brief 写入热量控制默认参数。
- * @param config 待填写配置。
+ * @brief 写入热量控制默认参数
+ * @param config 待填写配置
  */
 void Heat_Control_Default_Config(Struct_Heat_Control_Config *config)
 {
@@ -143,10 +143,10 @@ void Heat_Control_Default_Config(Struct_Heat_Control_Config *config)
 }
 
 /**
- * @brief 初始化裁判系统热量控制算法。
- * @param heat_control 算法对象。
- * @param config 用户配置或 NULL。
- * @return 成功返回 1，失败返回 0。
+ * @brief 初始化裁判系统热量控制算法
+ * @param heat_control 算法对象
+ * @param config 用户配置或 NULL
+ * @return 成功返回 1，失败返回 0
  */
 uint8_t Heat_Control_Init(Struct_Heat_Control *heat_control,
                           const Struct_Heat_Control_Config *config)
@@ -175,8 +175,8 @@ uint8_t Heat_Control_Init(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 复位热量控制状态。
- * @param heat_control 已初始化算法对象。
+ * @brief 复位热量控制状态
+ * @param heat_control 已初始化算法对象
  */
 void Heat_Control_Reset(Struct_Heat_Control *heat_control)
 {
@@ -201,9 +201,9 @@ void Heat_Control_Reset(Struct_Heat_Control *heat_control)
 }
 
 /**
- * @brief 设置裁判系统链路可信标志。
- * @param heat_control 算法对象。
- * @param trusted 非零表示可信。
+ * @brief 设置裁判系统链路可信标志
+ * @param heat_control 算法对象
+ * @param trusted 非零表示可信
  */
 void Heat_Control_Set_Referee_Trusted(Struct_Heat_Control *heat_control,
                                       uint8_t trusted)
@@ -216,11 +216,11 @@ void Heat_Control_Set_Referee_Trusted(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 保存最新裁判系统热量数据并清零数据年龄。
- * @param heat_control 算法对象。
- * @param now_heat 当前枪口热量。
- * @param heat_limit_max 热量上限。
- * @param heat_cd 每秒冷却值。
+ * @brief 保存最新裁判系统热量数据并清零数据年
+ * @param heat_control 算法对象
+ * @param now_heat 当前枪口热量
+ * @param heat_limit_max 热量上限
+ * @param heat_cd 每秒冷却值
  */
 void Heat_Control_Update_Referee_Data(Struct_Heat_Control *heat_control,
                                       float now_heat,
@@ -242,36 +242,30 @@ void Heat_Control_Update_Referee_Data(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 判断当前裁判系统热量数据是否有效。
- * @param heat_control 算法对象。
- * @return 有效返回 1，否则返回 0。
+ * @brief 判断当前裁判系统热量数据是否有效
+ * @param heat_control 算法对象
+ * @return 有效返回 1，否则返回 0
  */
-uint8_t Heat_Control_Referee_Is_Valid(
-    const Struct_Heat_Control *heat_control)
+uint8_t Heat_Control_Referee_Is_Valid(const Struct_Heat_Control *heat_control)
 {
     if (heat_control == NULL || !heat_control->Initialized)
     {
         return 0U;
     }
-    return (uint8_t)(
-        heat_control->Referee.Trusted &&
-        heat_control->Referee.Age_ms <=
-            heat_control->Config.Referee_Timeout_ms &&
-        Heat_Control_Is_Finite_Nonnegative(
-            heat_control->Referee.Now_Heat) &&
-        Heat_Control_Is_Finite_Positive(
-            heat_control->Referee.Heat_Limit_Max) &&
-        Heat_Control_Is_Finite_Nonnegative(
-            heat_control->Referee.Heat_CD));
+    return (uint8_t)(heat_control->Referee.Trusted && heat_control->Referee.Age_ms <=
+                     heat_control->Config.Referee_Timeout_ms &&
+                     Heat_Control_Is_Finite_Nonnegative(heat_control->Referee.Now_Heat) &&
+                     Heat_Control_Is_Finite_Positive(heat_control->Referee.Heat_Limit_Max) &&
+                     Heat_Control_Is_Finite_Nonnegative(heat_control->Referee.Heat_CD));
 }
 
 /**
- * @brief 更新数据源选择并计算热量限制后的允许弹频。
- * @param heat_control 算法对象。
- * @param target_frequency 请求弹频，单位发/s。
- * @param fallback_heat 本地估算热量。
- * @param fallback_heat_limit 后备热量上限。
- * @param fallback_heat_cd 后备每秒冷却值。
+ * @brief 更新数据源选择并计算热量限制后的允许弹频
+ * @param heat_control 算法对象
+ * @param target_frequency 请求弹频，单位发/s
+ * @param fallback_heat 本地估算热量
+ * @param fallback_heat_limit 后备热量上限
+ * @param fallback_heat_cd 后备每秒冷却值
  */
 void Heat_Control_TIM_1ms_Update(Struct_Heat_Control *heat_control,
                                 float target_frequency,
@@ -335,9 +329,9 @@ void Heat_Control_TIM_1ms_Update(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 获取热量限制后的允许弹频。
- * @param heat_control 算法对象。
- * @return 允许弹频，单位发/s。
+ * @brief 获取热量限制后的允许弹频
+ * @param heat_control 算法对象
+ * @return 允许弹频，单位发/s
  */
 float Heat_Control_Get_Allowed_Frequency(
     const Struct_Heat_Control *heat_control)

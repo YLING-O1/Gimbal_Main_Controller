@@ -220,8 +220,8 @@ float MIT_RS05_Get_Now_Omega(RS05_Motor_Manage_Object *motor);
 float MIT_RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor);
 
 //用于主控PID时，即不使用电机内部PID环控制
-float RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle);
-float RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega);
-float RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque);
+void RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle);
+void RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega);
+void RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque);
 
 #endif //GIMBAL_MAIN_CONTROLLER_DVC_RS05_H

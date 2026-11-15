@@ -77,8 +77,6 @@ typedef enum
     RS05_PROTOCOL_MIT      // MIT协议 (11位标准帧)
 }Motor_Protocol;
 
-
-
 /**
  * @brief RM电机的ID分配情况(由于RM的电机是一个CAN帧控制4个电机)
  *

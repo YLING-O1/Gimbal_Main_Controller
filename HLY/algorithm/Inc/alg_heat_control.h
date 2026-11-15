@@ -17,10 +17,10 @@ typedef enum
 /** 裁判系统热量控制参数。 */
 typedef struct
 {
-    float Ammo_Heat;
-    float Ceasefire_Margin;
-    float Slowdown_Margin;
-    uint32_t Referee_Timeout_ms;
+    float Ammo_Heat;//每发弹丸产生的热量
+    float Ceasefire_Margin;//停火余量
+    float Slowdown_Margin;//降频余量
+    uint32_t Referee_Timeout_ms;//裁判热量数据的超时时间
 } Struct_Heat_Control_Config;
 
 /** 最近一次裁判系统枪口热量数据。 */

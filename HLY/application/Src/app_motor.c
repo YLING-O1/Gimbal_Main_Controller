@@ -24,6 +24,7 @@ float Friction_Wheel_Motor_Right_Omega = 0.0f;
 
 float Feeding_Disc_Motor_Torque = 0.0f;
 float Feeding_Disc_Motor_Omega = 0.0f;
+float Feeding_Disc_Motor_Angle = 0.0f;
 
 float Gimbal_Yaw_Motor_Torque = 0.0f;
 float Gimbal_Yaw_Motor_Omega = 0.0f;
@@ -54,8 +55,11 @@ void App_Gimbal_Motor_Init(void)
     DJI_M2006_Init(&hfdcan2, &Feeding_Disc_Motor, RM_Motor_ID_0x207, Control_Method_OMEGA,
                    36.0f, 4.0f);
 
-    PID_Init(&Feeding_Disc_Motor.PID_Omega, 5200.0f, 0.001f, 0.0f, 0.0f, 1000.0f,
+    PID_Init(&Feeding_Disc_Motor.PID_Omega, 520.0f, 0.001f, 0.0f, 0.0f, 1000.0f,
              5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
+             0.0f, 0.0f, 0.0f, PID_D_First_Enable);
+    PID_Init(&Feeding_Disc_Motor.PID_Angle, 5.0f, 0.0f, 0.0f, 0.0f, 0.5f,
+             2.0f, 0.001f, 0.005f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
     //云台Yaw轴电机和Pitch轴电机
@@ -111,17 +115,18 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
         case 0x205:
             DJI_M3508_CAN_RxCpltCallback(&Friction_Wheel_Motor_Left, Rx_Buffer->Rx_Data);
             Friction_Wheel_Motor_Left_Torque = DJI_M3508_Get_Now_Torque(&Friction_Wheel_Motor_Left);
-            Friction_Wheel_Motor_Left_Torque = DJI_M3508_Get_Now_Omega(&Friction_Wheel_Motor_Left);
+            Friction_Wheel_Motor_Left_Omega = DJI_M3508_Get_Now_Omega(&Friction_Wheel_Motor_Left);
             break;
         case 0x206:
             DJI_M3508_CAN_RxCpltCallback(&Friction_Wheel_Motor_Right, Rx_Buffer->Rx_Data);
             Friction_Wheel_Motor_Right_Torque = DJI_M3508_Get_Now_Torque(&Friction_Wheel_Motor_Right);
-            Friction_Wheel_Motor_Right_Torque = DJI_M3508_Get_Now_Omega(&Friction_Wheel_Motor_Right);
+            Friction_Wheel_Motor_Right_Omega = DJI_M3508_Get_Now_Omega(&Friction_Wheel_Motor_Right);
             break;
         case 0x207:
             DJI_M2006_CAN_RxCpltCallback(&Feeding_Disc_Motor, Rx_Buffer->Rx_Data);
             Feeding_Disc_Motor_Torque = DJI_M2006_Get_Now_Torque(&Feeding_Disc_Motor);
             Feeding_Disc_Motor_Omega = DJI_M2006_Get_Now_Omega(&Feeding_Disc_Motor);
+            Feeding_Disc_Motor_Angle = DJI_M2006_Get_Now_Angle(&Feeding_Disc_Motor);
             break;
         case 0x11:
             CAN_RS05_Call_Back(Rx_Buffer, Gimbal_Yaw_Motor.Gimbal_Motor);
@@ -160,13 +165,25 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM6)
     {
-        DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
-        DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
+        /* TIM6 为 1 ms 周期，每 100 次检查一次摩擦轮在线状态。 */
+        static uint16_t friction_alive_count = 0U;
+        if (++friction_alive_count >= 100U)
+        {
+            friction_alive_count = 0U;
+
+            DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
+            DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
+        }
+
         DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
+        RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
+        RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
 
         DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
         DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
         DJI_M2006_TIM_PID_PeriodElapsedCallback(&Feeding_Disc_Motor);
+        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
+        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
 
         TIM_FDCAN_PeriodElapsedCallback();
     }
@@ -175,6 +192,24 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 void RS05_Set_Control_Method(Struct_Gimbal_Motor *motor, Enum_Control_Method control_method)
 {
     motor->Control_Method = control_method;
+}
+
+void RS05_TIM_Alive_PeriodElapsedCallback(Struct_Gimbal_Motor *motor)
+{
+    //判断该时间段内是否接收过电机数据
+    if (motor->Flag == motor->Pre_Flag)
+    {
+        //电机断开连接
+        motor->RS05_Status = Motor_Status_Disable;
+        PID_Set_I_Error(&motor->PID_Angle, 0.0f);
+        PID_Set_I_Error(&motor->PID_Omega, 0.0f);
+    }
+    else
+    {
+        //电机保持连接
+        motor->RS05_Status = Motor_Status_Enable;
+    }
+    motor->Pre_Flag = motor->Flag;
 }
 
 void RS05_TIM_PID_PeriodElapsedCallback(Struct_Gimbal_Motor *motor)

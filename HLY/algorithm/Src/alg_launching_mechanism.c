@@ -486,15 +486,11 @@ static void Launching_Apply_Motor_Targets(
     }
 
     Launching_Set_Friction_Targets(launching, 1U);
-    if (Clear_Malfunction_Should_Reverse(
-            &launching->Clear_Malfunction))
+    if (Clear_Malfunction_Should_Reverse(&launching->Clear_Malfunction))
     {
-        DJI_M2006_Set_Control_Method(launching->Motor_Driver,
-                                     Control_Method_ANGLE);
-        DJI_M2006_Set_Target_Angle(
-            launching->Motor_Driver,
-            Clear_Malfunction_Get_Reverse_Target_Angle(
-                &launching->Clear_Malfunction));
+        DJI_M2006_Set_Control_Method(launching->Motor_Driver, Control_Method_ANGLE);
+        DJI_M2006_Set_Target_Angle(launching->Motor_Driver,
+                                   Clear_Malfunction_Get_Reverse_Target_Angle(&launching->Clear_Malfunction));
         return;
     }
 
@@ -502,34 +498,29 @@ static void Launching_Apply_Motor_Targets(
     {
         DJI_M2006_Set_Control_Method(launching->Motor_Driver,
                                      Control_Method_OMEGA);
-        DJI_M2006_Set_Target_Omega(
-            launching->Motor_Driver,
-            launching->Now_Ammo_Shoot_Frequency * LAUNCHING_TWO_PI /
-                launching->Config.Ammo_Num_Per_Round);
+        DJI_M2006_Set_Target_Omega(launching->Motor_Driver,
+                                   launching->Now_Ammo_Shoot_Frequency * LAUNCHING_TWO_PI /
+                                   launching->Config.Ammo_Num_Per_Round);
         launching->Driver_Hold_Valid = 0U;
         launching->Single_Motion_Active = 0U;
     }
     else if (launching->Driver_Hold_Valid)
     {
-        DJI_M2006_Set_Control_Method(launching->Motor_Driver,
-                                     Control_Method_ANGLE);
-        DJI_M2006_Set_Target_Angle(launching->Motor_Driver,
-                                   launching->Driver_Hold_Angle);
+        DJI_M2006_Set_Control_Method(launching->Motor_Driver, Control_Method_ANGLE);
+        DJI_M2006_Set_Target_Angle(launching->Motor_Driver, launching->Driver_Hold_Angle);
     }
     else
     {
-        DJI_M2006_Set_Control_Method(launching->Motor_Driver,
-                                     Control_Method_OMEGA);
+        DJI_M2006_Set_Control_Method(launching->Motor_Driver, Control_Method_OMEGA);
         DJI_M2006_Set_Target_Omega(launching->Motor_Driver, 0.0f);
     }
 }
 
 /**
- * @brief 依次调度三个视频算法并执行三个电机的 PID 计算。
+ * @brief 依次调度算法并执行三个电机的 PID 计算。
  * @param launching 发射机构对象。
  */
-void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(
-    Struct_Launching_Mechanism *launching)
+void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(Struct_Launching_Mechanism *launching)
 {
     uint8_t driver_advancing;
     float estimator_cooling_rate;

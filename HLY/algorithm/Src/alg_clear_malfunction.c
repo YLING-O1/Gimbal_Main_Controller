@@ -39,8 +39,7 @@ static uint32_t Clear_Malfunction_Saturating_Increment(uint32_t value)
  * @param config 待检查配置。
  * @return 合法返回 1，否则返回 0。
  */
-static uint8_t Clear_Malfunction_Config_Is_Valid(
-    const Struct_Clear_Malfunction_Config *config)
+static uint8_t Clear_Malfunction_Config_Is_Valid(const Struct_Clear_Malfunction_Config *config)
 {
     if (config == NULL ||
         !Clear_Malfunction_Is_Finite_Nonnegative(config->Current_Low) ||
@@ -79,9 +78,8 @@ void Clear_Malfunction_Default_Config(Struct_Clear_Malfunction_Config *config)
  * @param config 用户配置或 NULL。
  * @return 成功返回 1，失败返回 0。
  */
-uint8_t Clear_Malfunction_Init(
-    Struct_Clear_Malfunction *clear_malfunction,
-    const Struct_Clear_Malfunction_Config *config)
+uint8_t Clear_Malfunction_Init(Struct_Clear_Malfunction *clear_malfunction,
+                               const Struct_Clear_Malfunction_Config *config)
 {
     Struct_Clear_Malfunction_Config default_config;
     const Struct_Clear_Malfunction_Config *selected_config = config;
@@ -131,12 +129,11 @@ void Clear_Malfunction_Reset(Struct_Clear_Malfunction *clear_malfunction)
  * @param driver_advancing 是否正在正向供弹。
  * @param enabled 是否启用算法。
  */
-void Clear_Malfunction_TIM_1ms_Update(
-    Struct_Clear_Malfunction *clear_malfunction,
-    float driver_current,
-    float driver_angle,
-    uint8_t driver_advancing,
-    uint8_t enabled)
+void Clear_Malfunction_TIM_1ms_Update(Struct_Clear_Malfunction *clear_malfunction,
+                                      float driver_current,
+                                      float driver_angle,
+                                      uint8_t driver_advancing,
+                                      uint8_t enabled)
 {
     const float driver_load = Clear_Malfunction_Abs(driver_current);
 
@@ -217,8 +214,7 @@ void Clear_Malfunction_TIM_1ms_Update(
  * @param clear_malfunction 算法对象。
  * @return 需要反转返回 1，否则返回 0。
  */
-uint8_t Clear_Malfunction_Should_Reverse(
-    const Struct_Clear_Malfunction *clear_malfunction)
+uint8_t Clear_Malfunction_Should_Reverse(const Struct_Clear_Malfunction *clear_malfunction)
 {
     if (clear_malfunction == NULL || !clear_malfunction->Initialized)
     {
@@ -234,8 +230,7 @@ uint8_t Clear_Malfunction_Should_Reverse(
  * @param clear_malfunction 算法对象。
  * @return 目标角度，单位 rad。
  */
-float Clear_Malfunction_Get_Reverse_Target_Angle(
-    const Struct_Clear_Malfunction *clear_malfunction)
+float Clear_Malfunction_Get_Reverse_Target_Angle(const Struct_Clear_Malfunction *clear_malfunction)
 {
     return (clear_malfunction != NULL && clear_malfunction->Initialized)
                ? clear_malfunction->Reverse_Target_Angle

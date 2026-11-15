@@ -1069,17 +1069,17 @@ float MIT_RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor)
     return motor->Current_Torque * (11.0f / 4095.0f) - 5.5f;
 }
 
-float RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle)
+void RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle)
 {
     motor->Target_Angle = target_angle;
 }
 
-float RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega)
+void RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega)
 {
     motor->Target_Omega = target_omega;
 }
 
-float RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque)
+void RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque)
 {
     motor->Target_Torque = target_torque;
 }

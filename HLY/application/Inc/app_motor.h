@@ -26,10 +26,16 @@ typedef struct
     Struct_PID PID_Angle;
     Struct_PID PID_Omega;
     Enum_Control_Method Control_Method;
+    Enum_Motor_Status RS05_Status;
 
     float Now_Torque;
     float Now_Omega;
     float Now_Angle;
+
+    //电机状态的标志位
+    uint32_t Flag;
+    //电机上一次状态的标志位
+    uint32_t Pre_Flag;
 } Struct_Gimbal_Motor;
 
 extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
@@ -37,6 +43,24 @@ extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
 extern Struct_RM_Motor_M2006 Feeding_Disc_Motor;
 extern Struct_Gimbal_Motor Gimbal_Yaw_Motor;
 extern Struct_Gimbal_Motor Gimbal_Pitch_Motor;
+
+extern float Friction_Wheel_Motor_Left_Torque;
+extern float Friction_Wheel_Motor_Left_Omega;
+
+extern float Friction_Wheel_Motor_Right_Torque;
+extern float Friction_Wheel_Motor_Right_Omega;
+
+extern float Feeding_Disc_Motor_Torque;
+extern float Feeding_Disc_Motor_Omega;
+extern float Feeding_Disc_Motor_Angle;
+
+extern float Gimbal_Yaw_Motor_Torque;
+extern float Gimbal_Yaw_Motor_Omega;
+extern float Gimbal_Yaw_Motor_Angle;
+
+extern float Gimbal_Pitch_Motor_Torque;
+extern float Gimbal_Pitch_Motor_Omega;
+extern float Gimbal_Pitch_Motor_Angle;
 
 void App_Gimbal_Motor_Init(void);
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
@@ -47,6 +71,7 @@ void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega, float  f
 
 
 void RS05_Set_Control_Method(Struct_Gimbal_Motor *motor, Enum_Control_Method control_method);
+void RS05_TIM_Alive_PeriodElapsedCallback(Struct_Gimbal_Motor *motor);
 void RS05_TIM_PID_PeriodElapsedCallback(Struct_Gimbal_Motor *motor);
 
 

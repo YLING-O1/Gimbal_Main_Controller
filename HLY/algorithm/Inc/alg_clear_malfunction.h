@@ -41,7 +41,7 @@ typedef struct
 } Struct_Clear_Malfunction;
 
 /**
- * @brief 写入视频“卡弹处理算法”对应的默认参数。
+ * @brief 写入卡弹处理算法对应的默认参数。
  * @param config 待填写的配置，传入 NULL 时直接返回。
  */
 void Clear_Malfunction_Default_Config(Struct_Clear_Malfunction_Config *config);
@@ -52,9 +52,8 @@ void Clear_Malfunction_Default_Config(Struct_Clear_Malfunction_Config *config);
  * @param config 用户配置；传入 NULL 时使用默认配置。
  * @return 初始化成功返回 1，参数非法返回 0。
  */
-uint8_t Clear_Malfunction_Init(
-    Struct_Clear_Malfunction *clear_malfunction,
-    const Struct_Clear_Malfunction_Config *config);
+uint8_t Clear_Malfunction_Init(Struct_Clear_Malfunction *clear_malfunction,
+                               const Struct_Clear_Malfunction_Config *config);
 
 /**
  * @brief 清空卡弹状态与计时器，保留配置。
@@ -70,28 +69,25 @@ void Clear_Malfunction_Reset(Struct_Clear_Malfunction *clear_malfunction);
  * @param driver_advancing 非零表示拨弹盘当前正在正向供弹。
  * @param enabled 非零表示允许进行卡弹检测；为零时复位状态机。
  */
-void Clear_Malfunction_TIM_1ms_Update(
-    Struct_Clear_Malfunction *clear_malfunction,
-    float driver_current,
-    float driver_angle,
-    uint8_t driver_advancing,
-    uint8_t enabled);
+void Clear_Malfunction_TIM_1ms_Update(Struct_Clear_Malfunction *clear_malfunction,
+                                      float driver_current,
+                                      float driver_angle,
+                                      uint8_t driver_advancing,
+                                      uint8_t enabled);
 
 /**
  * @brief 判断当前是否需要执行反转解卡。
  * @param clear_malfunction 算法对象。
  * @return CONFIRMED 或 PROCESSING 状态返回 1，否则返回 0。
  */
-uint8_t Clear_Malfunction_Should_Reverse(
-    const Struct_Clear_Malfunction *clear_malfunction);
+uint8_t Clear_Malfunction_Should_Reverse(const Struct_Clear_Malfunction *clear_malfunction);
 
 /**
  * @brief 获取卡弹时捕获的反转目标角度。
  * @param clear_malfunction 算法对象。
  * @return 反转目标角度，单位 rad；对象无效时返回 0。
  */
-float Clear_Malfunction_Get_Reverse_Target_Angle(
-    const Struct_Clear_Malfunction *clear_malfunction);
+float Clear_Malfunction_Get_Reverse_Target_Angle(const Struct_Clear_Malfunction *clear_malfunction);
 
 #ifdef __cplusplus
 }
