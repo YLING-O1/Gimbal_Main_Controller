@@ -1037,3 +1037,49 @@ void MIT_Position_Mode(FDCAN_HandleTypeDef* hfdcan, float Target_Position, float
     MIT_CAN_Tx_Data_Position_Mode_Control_Packet(Target_Position, Target_Speed, RS05_Manage_Object);
     FDCAN_Send_Data(hfdcan, ID, FDCAN_EXTENDED_ID, RS05_Manage_Object->CAN_Tx_Data);
 }
+
+/*=================================================读取电机反馈值=================================================*/
+float RS05_Get_Now_Angle(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Angle * (25.14f / 65535.0f) - 12.57f;
+}
+
+float RS05_Get_Now_Omega(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Omega * (100.0f / 65535.0f) - 50.0f;
+}
+
+float RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Torque * (11.0f / 65535.0f) - 5.5f;
+}
+
+float RS05_Get_Now_Temperature(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Temperature;
+}
+
+float MIT_RS05_Get_Now_Omega(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Omega * (100.0f / 4095.0f) - 50.0f;
+}
+
+float MIT_RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor)
+{
+    return motor->Current_Torque * (11.0f / 4095.0f) - 5.5f;
+}
+
+float RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle)
+{
+    motor->Target_Angle = target_angle;
+}
+
+float RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega)
+{
+    motor->Target_Omega = target_omega;
+}
+
+float RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque)
+{
+    motor->Target_Torque = target_torque;
+}

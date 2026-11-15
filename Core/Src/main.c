@@ -23,6 +23,7 @@
 #include "hrtim.h"
 #include "iwdg.h"
 #include "spi.h"
+#include "tim.h"
 #include "usart.h"
 #include "usb_device.h"
 #include "gpio.h"
@@ -105,7 +106,10 @@ int main(void)
   MX_HRTIM1_Init();
   MX_IWDG_Init();
   MX_USB_Device_Init();
+  MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+
+
 
   /* USER CODE END 2 */
 

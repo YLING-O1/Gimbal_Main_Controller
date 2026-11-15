@@ -22,6 +22,93 @@
 //获得电机反馈帧bit28~24和bit7~0的值
 #define GET_CAN_REPLY_FRAME(x) (((x) & 0x1F000000) >> 24)
 
+//RS05电机面向对象结构体
+typedef struct
+{
+    //写参数（发送给电机的参数）———————————————————————————————————————————————————————————————————————————————————————————
+    //私有协议：目标角度 [0~65535] 对应 (-4PI~4PI)；MIT协议:目标角度 [0~65535] 对应 (-12.57rad~12.57rad)
+    float Target_Angle;
+    //目标角速度 [0~65535] 对应 (-50rad/s~50rad/s)
+    float Target_Omega;
+    //发送的Kp [0~65535] 对应 (0.0~500.0)
+    float Send_Kp;
+    //发送的Kd [0~65535] 对应 (0.0~5.0)
+    float Send_Kd;
+    //MIT协议:目标扭矩 [0~65535] 对应 (-5.5Nm~5.5Nm)
+    float Target_Torque;
+    //主机发送用的 CAN ID
+    uint8_t HOST_CAN_ID;
+    //目标电机的 CAN ID
+    uint8_t MOTOR_CAN_ID;
+    //发送的数据帧的8字节数据包
+    uint8_t CAN_Tx_Data[8];
+
+    //读参数（电机反馈的参数）—————————————————————————————————————————————————————————————————————————————————————————————
+    //当前角度 [0~65535] 对应 (-4PI~4PI)；MIT协议:当前角度 [0~65535] 对应 (-12.57rad~12.57rad)
+    uint16_t Current_Angle;
+    //当前角速度 [0~65535] 对应 (-50rad/s~50rad/s)；MIT协议:当前角速度 [0~4096] 对应 (-50rad/s~50rad/s)
+    uint16_t Current_Omega;
+    //私有协议：当前扭矩 [0~65535] 对应 (-5.5Nm~5.5Nm)；MIT协议:当前扭矩 [0~4096] 对应 (-5.5Nm~5.5Nm)
+    uint16_t Current_Torque;
+    //当前温度: 温度(摄氏度)用两个字节表示，高字节在先、低字节在后,发送或读取的温度数值是实际摄氏温度乘以 10 之后的值
+    float Current_Temperature;
+    //私有协议：当前电机CANID
+    uint16_t Target_Motor_CAN_ID;
+    //MIT协议:当前电机的CANID
+    uint8_t Motor_CAN_ID;
+    //主机CANID
+    uint8_t Master_CAN_ID;
+
+    //故障信息0无1有
+    uint8_t Fault_Information;
+    //电机堵转过载故障
+    uint8_t Gridlock_Overload_Fault;
+    //磁性编码故障
+    uint8_t Magnetic_Coding_Fault;
+    //过热
+    uint8_t Overtemperature;
+    //三相过流故障
+    uint8_t Three_Phase_Overcurrent_Fault;
+    //欠压故障,在通信类型21中占位2
+    uint8_t Undervoltage_Fault;
+    //模式状态，0为复位模式，1为校准模式，2为电机运行模式
+    uint8_t Mode_Status;
+    //是否成功读取主机ID，00成功，01失败
+    uint8_t Master_ID_Is_Read;
+    //参数数据，低字节在前，高字节在后
+    uint32_t Parameter_Data;
+    //故障值
+    uint32_t Fault_Value;
+    //位16，A相采样过流
+    uint8_t A_Phase_Overcurrent_Sampling;
+    //位14，电机失速过载算法保护
+    uint8_t Motor_Stall_Overload_Algorithm_Protection;
+    //位9，位置初始化错误
+    uint8_t Position_Initialization_Fault;
+    //位8，硬件识别故障
+    uint8_t Hardware_Identification_Fault;
+    //位7，编码器未校准
+    uint8_t Encoder_Uncalibrated;
+    //位5，C相采样过流
+    uint8_t C_Phase_Overcurrent_Sampling;
+    //位4，B相采样过流
+    uint8_t B_Phase_Overcurrent_Sampling;
+    //位3，过压故障
+    uint8_t Overvoltage_Fault;
+    //位1，驱动芯片故障
+    uint8_t Driver_Chip_Fault;
+    //位0，电机过热故障
+    uint8_t Motor_Overtemperature_Fault;
+    //警告值
+    uint32_t Warning_Value;
+    //位0，电机过温警告
+    uint8_t Motor_Overtemperature_Warning;
+    //参数表索引
+    uint16_t Index;
+    //参数数据
+    uint32_t Parameter;
+} RS05_Motor_Manage_Object;
+
 //extern FDCAN_HandleTypeDef hfdcan1;
 extern FDCAN_HandleTypeDef hfdcan2;
 extern FDCAN_HandleTypeDef hfdcan3;
@@ -122,5 +209,19 @@ void MIT_Speed_Mode(FDCAN_HandleTypeDef* hfdcan, float Target_Speed, float Curre
                     RS05_Motor_Manage_Object* RS05_Manage_Object);
 void MIT_Position_Mode(FDCAN_HandleTypeDef* hfdcan, float Target_Position, float Target_Speed,
                        RS05_Motor_Manage_Object* RS05_Manage_Object);
+
+
+float RS05_Get_Now_Angle(RS05_Motor_Manage_Object *motor);
+float RS05_Get_Now_Omega(RS05_Motor_Manage_Object *motor);
+float RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor);
+float RS05_Get_Now_Temperature(RS05_Motor_Manage_Object *motor);
+
+float MIT_RS05_Get_Now_Omega(RS05_Motor_Manage_Object *motor);
+float MIT_RS05_Get_Now_Torque(RS05_Motor_Manage_Object *motor);
+
+//用于主控PID时，即不使用电机内部PID环控制
+float RS05_Set_Target_Angle(RS05_Motor_Manage_Object *motor, float target_angle);
+float RS05_Set_Target_Omega(RS05_Motor_Manage_Object *motor, float target_omega);
+float RS05_Set_Target_Torque(RS05_Motor_Manage_Object *motor, float target_torque);
 
 #endif //GIMBAL_MAIN_CONTROLLER_DVC_RS05_H

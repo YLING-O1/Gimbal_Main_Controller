@@ -8,14 +8,46 @@
 #ifndef GIMBAL_G4_APP_MOTOR_H
 #define GIMBAL_G4_APP_MOTOR_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include "stm32g4xx_hal.h"
+#include "drv_can.h"
+#include "dvc_DJI_M3508.h"
+#include "dvc_DJI_M2006.h"
+#include "dvc_RS05.h"
+#include "alg_PID.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#define RS05_HOST_CAN_ID  0xFD
+
+typedef struct
+{
+    RS05_Motor_Manage_Object *Gimbal_Motor;
+    Struct_PID PID_Angle;
+    Struct_PID PID_Omega;
+    Enum_Control_Method Control_Method;
+
+    float Now_Torque;
+    float Now_Omega;
+    float Now_Angle;
+} Struct_Gimbal_Motor;
+
+extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
+extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
+extern Struct_RM_Motor_M2006 Feeding_Disc_Motor;
+extern Struct_Gimbal_Motor Gimbal_Yaw_Motor;
+extern Struct_Gimbal_Motor Gimbal_Pitch_Motor;
+
+void App_Gimbal_Motor_Init(void);
+void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
+void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega, float  friction_wheel_motor_right_target_omega,
+                          float feeding_disc_motor_target_omega,
+                          float gimbal_yaw_motor_target_omega, float gimbal_yaw_motor_target_angle,
+                          float gimbal_pitch_motor_target_angle);
+
+
+void RS05_Set_Control_Method(Struct_Gimbal_Motor *motor, Enum_Control_Method control_method);
+void RS05_TIM_PID_PeriodElapsedCallback(Struct_Gimbal_Motor *motor);
 
 
 #ifdef __cplusplus

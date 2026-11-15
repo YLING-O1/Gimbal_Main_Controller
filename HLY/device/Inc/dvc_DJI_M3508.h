@@ -55,9 +55,6 @@ typedef struct
     int64_t Total_Encoder;
     //电机总共的圈数
     int64_t Total_Round;
-    volatile uint32_t Last_Feedback_ms;
-    volatile uint8_t Feedback_Seen;
-    volatile uint8_t Position_Valid; // 逐帧更新；采样中断后需显式重建位置参考。
 
     Enum_Motor_Status RM_Motor_Status;
     float Now_Angle;

@@ -9,6 +9,8 @@
  */
 
 #include "drv_can.h"
+#include "app_motor.h"
+#include "dvc_RS05.h"
 #include <string.h>
 
 Struct_FDCAN_Manage_Object FDCAN1_Manage_Object = {0};
@@ -265,16 +267,16 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
     {
         FDCAN2_Manage_Object.FDCAN_Handler = hfdcan;
         FDCAN2_Manage_Object.Callback_Function = Callback_Function;
-        FDCAN_Filter_Mask_Config(&hfacan2, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
-        FDCAN_Filter_Mask_Config(&hfacan2, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
+        FDCAN_Filter_Mask_Config(&hfdcan2, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
+        FDCAN_Filter_Mask_Config(&hfdcan2, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
     }
     else
         if (hfdcan->Instance == FDCAN3)
     {
         FDCAN3_Manage_Object.FDCAN_Handler = hfdcan;
         FDCAN3_Manage_Object.Callback_Function = Callback_Function;
-        FDCAN_Filter_Mask_Config(&hfacan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
-        FDCAN_Filter_Mask_Config(&hfacan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
+        FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
+        FDCAN_Filter_Mask_Config(&hfdcan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
     }
 }
 
@@ -316,7 +318,7 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
                                   uint32_t IdType,
                                   const uint8_t *Data)
 {
-    FDCAN_TxHeaderTypeDef tx_header = {0};
+    FDCAN_TxHeaderTypeDef tx_header;
 
     if (hfdcan == NULL || Data == NULL)
     {
@@ -363,27 +365,29 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
 void TIM_FDCAN_PeriodElapsedCallback(void)
 {
     // FDCAN1总线电机
-    // FDCAN_Send_Data(&hfacan1, 0x200, FDCAN_STANDARD_ID, CAN1_0x200_Tx_Data);
-    // FDCAN_Send_Data(&hfacan1, 0x1FF, FDCAN_STANDARD_ID, CAN1_0x1FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan1, 0x2FF, FDCAN_STANDARD_ID, CAN1_0x2FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan1, 0x1FE, FDCAN_STANDARD_ID, CAN1_0x1FE_Tx_Data);
-    // FDCAN_Send_Data(&hfacan1, 0x2FE, FDCAN_STANDARD_ID, CAN1_0x2FE_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan1, 0x200, FDCAN_STANDARD_ID, CAN1_0x200_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan1, 0x1FF, FDCAN_STANDARD_ID, CAN1_0x1FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan1, 0x2FF, FDCAN_STANDARD_ID, CAN1_0x2FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan1, 0x1FE, FDCAN_STANDARD_ID, CAN1_0x1FE_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan1, 0x2FE, FDCAN_STANDARD_ID, CAN1_0x2FE_Tx_Data);
 
     // FDCAN2总线电机
-    FDCAN_Send_Data(&hfacan2, 0x200, FDCAN_STANDARD_ID, CAN2_0x200_Tx_Data);
-    FDCAN_Send_Data(&hfacan2, 0x1FF, FDCAN_STANDARD_ID, CAN2_0x1FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan2, 0x2FF, FDCAN_STANDARD_ID, CAN2_0x2FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan2, 0x1FE, FDCAN_STANDARD_ID, CAN2_0x1FE_Tx_Data);
-    // FDCAN_Send_Data(&hfacan2, 0x2FE, FDCAN_STANDARD_ID, CAN2_0x2FE_Tx_Data);
-    FDCAN_Send_Data(&hfacan2, 0x11, FDCAN_EXTENDED_ID, FDCAN_RS05_0x11_Tx_Data);
-    FDCAN_Send_Data(&hfacan2, 0x12, FDCAN_EXTENDED_ID, FDCAN_RS05_0x12_Tx_Data);
+    FDCAN_Send_Data(&hfdcan2, 0x200, FDCAN_STANDARD_ID, CAN2_0x200_Tx_Data);
+    FDCAN_Send_Data(&hfdcan2, 0x1FF, FDCAN_STANDARD_ID, CAN2_0x1FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan2, 0x2FF, FDCAN_STANDARD_ID, CAN2_0x2FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan2, 0x1FE, FDCAN_STANDARD_ID, CAN2_0x1FE_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan2, 0x2FE, FDCAN_STANDARD_ID, CAN2_0x2FE_Tx_Data);
+    FDCAN_Send_Data(&hfdcan2, 0x11, FDCAN_EXTENDED_ID, FDCAN_RS05_0x11_Tx_Data);
+    FDCAN_Send_Data(&hfdcan2, 0x12, FDCAN_EXTENDED_ID, FDCAN_RS05_0x12_Tx_Data);
+    Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Yaw_Motor.Gimbal_Motor);
+    Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Pitch_Motor.Gimbal_Motor);
 
     // FDCAN3总线电机
-    // FDCAN_Send_Data(&hfacan3, 0x200, FDCAN_STANDARD_ID, CAN2_0x200_Tx_Data);
-    // FDCAN_Send_Data(&hfacan3, 0x1FF, FDCAN_STANDARD_ID, CAN2_0x1FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan3, 0x2FF, FDCAN_STANDARD_ID, CAN2_0x2FF_Tx_Data);
-    // FDCAN_Send_Data(&hfacan3, 0x1FE, FDCAN_STANDARD_ID, CAN2_0x1FE_Tx_Data);
-    // FDCAN_Send_Data(&hfacan3, 0x2FE, FDCAN_STANDARD_ID, CAN2_0x2FE_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan3, 0x200, FDCAN_STANDARD_ID, CAN2_0x200_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan3, 0x1FF, FDCAN_STANDARD_ID, CAN2_0x1FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan3, 0x2FF, FDCAN_STANDARD_ID, CAN2_0x2FF_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan3, 0x1FE, FDCAN_STANDARD_ID, CAN2_0x1FE_Tx_Data);
+    // FDCAN_Send_Data(&hfdcan3, 0x2FE, FDCAN_STANDARD_ID, CAN2_0x2FE_Tx_Data);
 }
 
 /**

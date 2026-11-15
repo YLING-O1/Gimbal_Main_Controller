@@ -40,7 +40,9 @@ add_executable(${CMAKE_PROJECT_NAME}
         HLY/application/Inc/app_IMU.h
         HLY/application/Src/app_IMU.c
         HLY/device/Inc/dvc_RS05.h
-        HLY/device/Src/dvc_RS05.c)
+        HLY/device/Src/dvc_RS05.c
+        HLY/application/Inc/app_gimbal.h
+        HLY/application/Inc/app_motor.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
