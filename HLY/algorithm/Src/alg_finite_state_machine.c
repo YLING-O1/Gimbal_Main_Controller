@@ -1,6 +1,13 @@
-﻿//
-// Created by 34285 on 2026/7/16.
-//
+﻿/**
+ * @file alg_finite_state_machine.c
+ * @brief 有限状态机初始化、状态切换与驻留计数实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 维护当前状态及各状态的使能标志，在状态切换时更新对应计数。
+ * 周期回调累计使能状态的驻留次数，调用方负责状态转换条件与调度周期。
+ */
+
 #include "alg_finite_state_machine.h"
 
 /**

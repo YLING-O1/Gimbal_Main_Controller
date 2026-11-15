@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/16.
-//
+/**
+ * @file alg_filter.h
+ * @brief Fourier 滤波器和标量 Kalman 滤波器的数据结构及接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 声明低通、高通、带通、带阻滤波配置，以及采样输入和周期计算接口。
+ * Fourier 滤波器使用动态缓冲区，停止使用时应调用对应释放接口。
+ */
+
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FILTER_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FILTER_H

@@ -1,9 +1,11 @@
 /**
  * @file app_motor.h
- * @brief CAN2 电机反馈监听及收帧统计接口。
+ * @brief 摩擦轮、拨弹盘与 RS05 云台电机的状态及应用控制接口。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
+ * 声明电机对象、反馈变量，以及初始化、CAN 接收和目标设置接口。
+ * RS05 云台对象包含角度与速度 PID，并提供在线检测和周期控制入口。
  */
 #ifndef GIMBAL_G4_APP_MOTOR_H
 #define GIMBAL_G4_APP_MOTOR_H

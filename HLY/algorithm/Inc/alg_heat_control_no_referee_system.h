@@ -1,3 +1,13 @@
+/**
+ * @file alg_heat_control_no_referee_system.h
+ * @brief 基于摩擦轮反馈的发弹检测与本地热量估算接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义发弹检测阈值、确认及复位时间、冷却参数和估算器状态。
+ * 按 1 ms 周期输入两侧摩擦轮角速度与 C620 原始电流反馈，角速度单位为 rad/s。
+ */
+
 #ifndef GIMBAL_ALG_HEAT_CONTROL_NO_REFEREE_SYSTEM_H
 #define GIMBAL_ALG_HEAT_CONTROL_NO_REFEREE_SYSTEM_H
 
@@ -45,11 +55,10 @@ typedef struct
 } Struct_Heat_Control_No_Referee;
 
 /**
- * @brief 写入视频“无裁判系统的热量检测算法”对应的默认参数。
+ * @brief 写入无裁判系统的热量检测算法的默认参数。
  * @param config 待填写配置，传入 NULL 时直接返回。
  */
-void Heat_Control_No_Referee_Default_Config(
-    Struct_Heat_Control_No_Referee_Config *config);
+void Heat_Control_No_Referee_Default_Config(Struct_Heat_Control_No_Referee_Config *config);
 
 /**
  * @brief 初始化无裁判系统热量估算器。
@@ -57,25 +66,21 @@ void Heat_Control_No_Referee_Default_Config(
  * @param config 用户配置；传入 NULL 时使用默认配置。
  * @return 初始化成功返回 1，参数非法返回 0。
  */
-uint8_t Heat_Control_No_Referee_Init(
-    Struct_Heat_Control_No_Referee *estimator,
-    const Struct_Heat_Control_No_Referee_Config *config);
+uint8_t Heat_Control_No_Referee_Init(Struct_Heat_Control_No_Referee *estimator,
+                                     const Struct_Heat_Control_No_Referee_Config *config);
 
 /**
  * @brief 清空发弹检测状态和估算热量，保留配置。
  * @param estimator 已初始化算法对象。
  */
-void Heat_Control_No_Referee_Reset(
-    Struct_Heat_Control_No_Referee *estimator);
+void Heat_Control_No_Referee_Reset(Struct_Heat_Control_No_Referee *estimator);
 
 /**
  * @brief 手动校准本地估算热量。
  * @param estimator 算法对象。
  * @param estimated_heat 新的估算热量。
  */
-void Heat_Control_No_Referee_Set_Estimated_Heat(
-    Struct_Heat_Control_No_Referee *estimator,
-    float estimated_heat);
+void Heat_Control_No_Referee_Set_Estimated_Heat(Struct_Heat_Control_No_Referee *estimator, float estimated_heat);
 
 /**
  * @brief 执行一次 1 ms 冷却计算和摩擦轮发弹检测。
@@ -87,22 +92,16 @@ void Heat_Control_No_Referee_Set_Estimated_Heat(
  * @param friction_enabled 非零表示摩擦轮已使能。
  * @param cooling_rate 当前采用的每秒冷却值；非法时使用配置后备值。
  */
-void Heat_Control_No_Referee_TIM_1ms_Update(
-    Struct_Heat_Control_No_Referee *estimator,
-    float left_omega,
-    float right_omega,
-    float left_current,
-    float right_current,
-    uint8_t friction_enabled,
-    float cooling_rate);
+void Heat_Control_No_Referee_TIM_1ms_Update(Struct_Heat_Control_No_Referee *estimator, float left_omega,
+                                            float right_omega, float left_current, float right_current,
+                                            uint8_t friction_enabled, float cooling_rate);
 
 /**
  * @brief 获取本地估算热量。
  * @param estimator 算法对象。
  * @return 估算热量；对象无效时返回 0。
  */
-float Heat_Control_No_Referee_Get_Estimated_Heat(
-    const Struct_Heat_Control_No_Referee *estimator);
+float Heat_Control_No_Referee_Get_Estimated_Heat(const Struct_Heat_Control_No_Referee *estimator);
 
 #ifdef __cplusplus
 }

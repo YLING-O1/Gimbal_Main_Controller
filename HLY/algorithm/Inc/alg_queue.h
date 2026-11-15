@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/16.
-//
+/**
+ * @file alg_queue.h
+ * @brief 动态循环队列的数据结构与访问接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 通过 Queue_Data_Type 定义元素类型，提供初始化、入队、出队、查询及清空接口。
+ * 队列存储在初始化时动态分配，不再使用时须调用 Free_Queue 释放。
+ */
+
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_QUEUE_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_QUEUE_H

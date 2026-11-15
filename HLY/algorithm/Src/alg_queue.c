@@ -1,6 +1,13 @@
-﻿//
-// Created by 34285 on 2026/7/16.
-//
+﻿/**
+ * @file alg_queue.c
+ * @brief 动态循环队列的存储管理与先进先出操作实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 维护首尾索引和元素数量，队列满时忽略入队，空队列读取或出队返回零值。
+ * Clear_Queue 仅清空逻辑状态，Free_Queue 负责释放动态存储。
+ */
+
 #include "alg_queue.h"
 
 /**

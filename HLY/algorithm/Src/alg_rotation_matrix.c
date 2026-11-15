@@ -1,6 +1,13 @@
-﻿//
-// Created by 34285 on 2026/6/29.
-//
+﻿/**
+ * @file alg_rotation_matrix.c
+ * @brief 旋转矩阵构造、坐标变换与坡面姿态计算实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 根据 IMU 姿态和云台编码器角度计算底盘及云台旋转关系，并提供矩阵基础运算。
+ * 旋转角使用 rad，矩阵存储动态分配，使用结束后应释放对应矩阵。
+ */
+
 #include "alg_rotation_matrix.h"
 
 /**

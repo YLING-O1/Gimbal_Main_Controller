@@ -1,10 +1,8 @@
-//
-// Created by 34285 on 2026/7/24.
-//
-
 /**
  * @file alg_gimbal_stabilization.c
  * @brief 二自由度 Yaw-Pitch 云台的视线自稳与目标指令生成
+ * @author YLING
+ * @date 2026/11/15
  *
  * 单周期控制链路为：操作输入换算 -> 底盘运动补偿 -> 速度/机械限位 -> 目标角积分
  * 本模块生成角度与角速度参考值，不包含电机角度环、速度环或电流环
@@ -435,7 +433,7 @@ void Calculate_Gimbal_Compensation_Omega(Struct_Gimbal_Stabilization *controller
          * alpha_dot = -omega_z - tan(beta) * (cos(alpha)*omega_x + sin(alpha)*omega_y)
          *
          * 第二项用于补偿枪管存在俯仰角时，底盘 Roll/Pitch 对视线方位造成的耦合
-         * 当 beta=0 时该项自然为 0，公式退化为视频中的 Yaw 补偿
+         * 当 beta=0 时该项自然为 0，公式退化为 Yaw 补偿
          */
         const float sin_beta = sinf(beta);
         const float cos_beta = cosf(beta);

@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/22.
-//
+/**
+ * @file alg_gimbal_with_IMU.h
+ * @brief 基于底盘与云台 IMU 的电机角速度解算和串级控制接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义 Yaw、Pitch 两轴的角度环、速度环及速度和电流前馈状态。
+ * 控制前须配置四个 PID，并将解算得到的电机角速度写入控制器反馈字段。
+ */
+
 
 #ifndef GIMBAL_ALG_GIMBAL_WITH_IMU_H
 #define GIMBAL_ALG_GIMBAL_WITH_IMU_H

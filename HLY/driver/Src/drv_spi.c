@@ -2,7 +2,7 @@
  * @file drv_spi.c
  * @brief 管理一次 SPI 全双工交换的片选和超时。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
  * 仅在总线就绪后选中器件，传输退出时立即释放片选。
  * 调用方须串行使用同一 SPI 总线，并允许 SysTick 运行。

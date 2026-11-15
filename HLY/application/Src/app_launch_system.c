@@ -1,9 +1,11 @@
 /**
  * @file app_launch_system.c
- * @brief
+ * @brief 发射系统热量限制、拨弹目标生成及卡弹处理的应用实现。
  * @author YLING
- * @date 2026/11/12
+ * @date 2026/11/15
  *
+ * 组合调用 alg_heat_control、alg_heat_control_no_referee_system 和 alg_clear_malfunction。
+ * 周期回调依据摩擦轮与拨弹电机状态设置拨弹目标，裁判热量通过独立接口更新。
  */
 
 #include "app_launch_system.h"

@@ -1,6 +1,12 @@
-//
-// Created by 34285 on 2026/7/16.
-//
+/**
+ * @file alg_timer.h
+ * @brief 基于周期调用的软件定时器状态与操作接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义计数、延时及复位、等待、触发和超时状态，提供初始化与查询接口。
+ * 周期更新函数应每 1 ms 调用一次，此时计数和延时参数的单位为 ms。
+ */
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_TIMER_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_TIMER_H

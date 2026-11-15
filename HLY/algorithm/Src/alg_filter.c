@@ -1,6 +1,13 @@
-﻿//
-// Created by 34285 on 2026/7/16.
-//
+﻿/**
+ * @file alg_filter.c
+ * @brief Fourier 卷积滤波与标量 Kalman 递推滤波实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 负责 Fourier 滤波系数生成、采样缓冲更新和卷积计算，以及 Kalman 增益与估计值更新。
+ * 调用方先设置当前采样值再执行计算；Fourier 采样频率应与实际更新周期一致。
+ */
+
 #include "alg_filter.h"
 
 /* 私有数学辅助函数 */
@@ -38,7 +45,8 @@ static void Math_Constrain_C(float *val, float min_val, float max_val)
 /**
  * @brief 初始化Fourier滤波器
  */
-void Init_Filter_Fourier(Struct_Filter_Fourier *filter, uint32_t order, float constrain_low, float constrain_high, Enum_Filter_Fourier_Type type, float freq_low, float freq_high, float sampling_freq)
+void Init_Filter_Fourier(Struct_Filter_Fourier *filter, uint32_t order, float constrain_low, float constrain_high,
+                         Enum_Filter_Fourier_Type type, float freq_low, float freq_high, float sampling_freq)
 {
     if (filter == NULL) return;
 

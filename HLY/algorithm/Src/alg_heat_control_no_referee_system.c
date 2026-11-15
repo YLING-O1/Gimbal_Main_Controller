@@ -1,3 +1,13 @@
+/**
+ * @file alg_heat_control_no_referee_system.c
+ * @brief 利用摩擦轮电流检测发弹并累计、冷却本地热量的实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 结合摩擦轮转速与电流阈值更新检测状态，确认发弹后增加计数和估算热量。
+ * 周期更新间隔为 1 ms，估算结果可作为 alg_heat_control 的后备热量输入。
+ */
+
 #include "alg_heat_control_no_referee_system.h"
 
 #include <float.h>

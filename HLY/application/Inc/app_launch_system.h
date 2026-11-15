@@ -1,9 +1,11 @@
 /**
  * @file app_launch_system.h
- * @brief
+ * @brief 发射系统初始化、拨弹控制与裁判热量更新接口。
  * @author YLING
- * @date 2026/11/12
+ * @date 2026/11/15
  *
+ * 声明卡弹处理对象和发射周期回调，供上层调度及裁判数据接收模块调用。
+ * 周期回调按 1 ms 调用，拨弹目标角速度单位为 rad/s。
  */
 
 #ifndef GIMBAL_G4_APP_LAUNCH_SYSTEM_H

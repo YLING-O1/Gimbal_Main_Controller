@@ -1,3 +1,13 @@
+/**
+ * @file alg_launching_mechanism.h
+ * @brief 发射机构电机绑定、控制模式与热量及卡弹管理接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 组合卡弹处理、裁判热量控制和本地热量估算模块，支持禁用、停火、单发与连发。
+ * 绑定的 M2006、两个 M3508 及其 PID 须先初始化，控制计算周期为 1 ms。
+ */
+
 #ifndef GIMBAL_ALG_LAUNCHING_MECHANISM_H
 #define GIMBAL_ALG_LAUNCHING_MECHANISM_H
 
@@ -107,7 +117,7 @@ typedef struct
     Struct_Launching_Config Config;
     Struct_Launching_Referee_Data Referee;
 
-    /* 三个视频对应的独立算法模块。 */
+    /* 独立算法模块。 */
     Struct_Clear_Malfunction Clear_Malfunction;
     Struct_Heat_Control Referee_Heat_Control;
     Struct_Heat_Control_No_Referee No_Referee_Heat_Estimator;
@@ -145,7 +155,7 @@ typedef struct
 } Struct_Launching_Mechanism;
 
 /**
- * @brief 写入参考视频对应的一组默认参数。
+ * @brief 写入一组默认参数。
  * @param config 待填写的配置结构体，传入 NULL 时函数直接返回。
  * @note 默认阈值只用于提供安全的初始值，装车前仍需根据机构实测波形标定。
  */
@@ -156,10 +166,8 @@ void Launching_Mechanism_Default_Config(Struct_Launching_Config *config);
  * @param config 传 NULL 时使用 Launching_Mechanism_Default_Config()。
  * @return 1 成功，0 参数非法。
  */
-uint8_t Launching_Mechanism_Init(Struct_Launching_Mechanism *launching,
-                                 Struct_RM_Motor_M2006 *driver,
-                                 Struct_RM_Motor_M3508 *friction_left,
-                                 Struct_RM_Motor_M3508 *friction_right,
+uint8_t Launching_Mechanism_Init(Struct_Launching_Mechanism *launching, Struct_RM_Motor_M2006 *driver,
+                                 Struct_RM_Motor_M3508 *friction_left, Struct_RM_Motor_M3508 *friction_right,
                                  const Struct_Launching_Config *config);
 
 /**
@@ -183,24 +191,21 @@ void Launching_Mechanism_Set_Control_Type(Struct_Launching_Mechanism *launching,
  * @param launching 发射机构对象。
  * @param frequency_hz 目标弹频，单位为发/s；负值或非法值会被置零。
  */
-void Launching_Mechanism_Set_Target_Ammo_Shoot_Frequency(Struct_Launching_Mechanism *launching,
-                                                         float frequency_hz);
+void Launching_Mechanism_Set_Target_Ammo_Shoot_Frequency(Struct_Launching_Mechanism *launching, float frequency_hz);
 
 /**
  * @brief 设置两个摩擦轮输出轴的目标角速度幅值。
  * @param launching 发射机构对象。
  * @param omega 角速度幅值，单位 rad/s；左右方向由配置项决定。
  */
-void Launching_Mechanism_Set_Friction_Omega(Struct_Launching_Mechanism *launching,
-                                            float omega);
+void Launching_Mechanism_Set_Friction_Omega(Struct_Launching_Mechanism *launching, float omega);
 
 /**
  * @brief 设置裁判系统数据链路是否可信。
  * @param launching 发射机构对象。
  * @param trusted 非零表示允许使用尚未超时的裁判系统热量数据。
  */
-void Launching_Mechanism_Set_Referee_Trusted(Struct_Launching_Mechanism *launching,
-                                             uint8_t trusted);
+void Launching_Mechanism_Set_Referee_Trusted(Struct_Launching_Mechanism *launching, uint8_t trusted);
 
 /**
  * @brief 更新裁判系统提供的枪口热量数据。
@@ -210,10 +215,8 @@ void Launching_Mechanism_Set_Referee_Trusted(Struct_Launching_Mechanism *launchi
  * @param heat_cd 枪口每秒冷却值。
  * @note 每收到一帧有效数据时调用，本函数会把数据年龄 Age_ms 清零。
  */
-void Launching_Mechanism_Update_Referee_Data(Struct_Launching_Mechanism *launching,
-                                             float now_heat,
-                                             float heat_limit_max,
-                                             float heat_cd);
+void Launching_Mechanism_Update_Referee_Data(Struct_Launching_Mechanism *launching, float now_heat,
+                                             float heat_limit_max, float heat_cd);
 
 /**
  * @brief 手动设置无裁判系统模式下的本地热量估计值。
@@ -221,24 +224,21 @@ void Launching_Mechanism_Update_Referee_Data(Struct_Launching_Mechanism *launchi
  * @param estimated_heat 要写入的估计热量，函数会限制到合法范围。
  * @note 中途重启且没有裁判数据时，建议灌入已知值或偏保守的热量值。
  */
-void Launching_Mechanism_Set_Estimated_Heat(Struct_Launching_Mechanism *launching,
-                                            float estimated_heat);
+void Launching_Mechanism_Set_Estimated_Heat(Struct_Launching_Mechanism *launching, float estimated_heat);
 
 /**
  * @brief 发射机构 1 ms 周期控制回调。
  * @param launching 发射机构对象。
  * @note 更新发弹检测、热量限制、单发、卡弹状态机，并计算三个电机 PID。
  */
-void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(
-    Struct_Launching_Mechanism *launching);
+void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(Struct_Launching_Mechanism *launching);
 
 /**
  * @brief 发射机构 100 ms 在线检测回调。
  * @param launching 发射机构对象。
  * @note 内部依次调用 M2006 和两个 M3508 的 Alive 回调。
  */
-void Launching_Mechanism_TIM_100ms_Alive_PeriodElapsedCallback(
-    Struct_Launching_Mechanism *launching);
+void Launching_Mechanism_TIM_100ms_Alive_PeriodElapsedCallback(Struct_Launching_Mechanism *launching);
 
 /**
  * @brief 获取热量控制当前采用的枪口热量。
@@ -252,16 +252,14 @@ float Launching_Mechanism_Get_Now_Heat(const Struct_Launching_Mechanism *launchi
  * @param launching 发射机构对象。
  * @return 当前允许弹频，单位为发/s；对象无效时返回 0。
  */
-float Launching_Mechanism_Get_Now_Ammo_Shoot_Frequency(
-    const Struct_Launching_Mechanism *launching);
+float Launching_Mechanism_Get_Now_Ammo_Shoot_Frequency(const Struct_Launching_Mechanism *launching);
 
 /**
  * @brief 获取拨弹盘卡弹处理状态。
  * @param launching 发射机构对象。
  * @return 当前卡弹状态；对象无效时返回 Launching_Jam_NORMAL。
  */
-Enum_Launching_Jam_Status Launching_Mechanism_Get_Jam_Status(
-    const Struct_Launching_Mechanism *launching);
+Enum_Launching_Jam_Status Launching_Mechanism_Get_Jam_Status(const Struct_Launching_Mechanism *launching);
 
 #ifdef __cplusplus
 }

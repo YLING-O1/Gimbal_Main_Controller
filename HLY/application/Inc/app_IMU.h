@@ -2,7 +2,7 @@
  * @file app_IMU.h
  * @brief BMI088 电阻加热温控的前台调用接口。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
  * 在 CubeMX 初始化 GPIO、SPI1、HRTIM1 后先初始化，再从同一前台任务反复调用更新函数。
  * 目标温度单位为 ℃，故障或停止时关闭加热。

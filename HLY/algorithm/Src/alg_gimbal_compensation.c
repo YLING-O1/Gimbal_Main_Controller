@@ -1,10 +1,8 @@
-//
-// Created by 34285 on 2026/7/24.
-//
-
 /**
  * @file alg_gimbal_compensation.c
  * @brief 云台重力矩与转动阻力前馈补偿算法
+ * @author YLING
+ * @date 2026/11/15
  *
  * 本文件只在模型坐标系中计算补偿扭矩，不处理电机安装方向、减速比和力矩—电流换算
  * 角度、角速度、长度、质量和扭矩分别使用 rad、rad/s、m、kg 和 N*m
@@ -51,8 +49,7 @@ static int Gimbal_Math_Is_Finite_3(float x, float y, float z)
  * @param config 二次拟合系数配置
  * @return 尚未进行安全限幅的阻力扭矩幅值，单位 N*m
  */
-static float Gimbal_Evaluate_Resistance_Polynomial(float abs_omega,
-                                                   const Struct_Gimbal_Resist_High_Config* config)
+static float Gimbal_Evaluate_Resistance_Polynomial(float abs_omega, const Struct_Gimbal_Resist_High_Config* config)
 {
     return config->coeff_a0
          + config->coeff_a1 * abs_omega
@@ -66,8 +63,7 @@ static float Gimbal_Evaluate_Resistance_Polynomial(float abs_omega,
  * @param config 简易重力补偿参数
  * @return Pitch 轴模型补偿扭矩，单位 N*m；输入非法时返回 0
  */
-float Calculate_Gimbal_Simple_Gravity_Comp(float pitch_angle,
-                                           const Struct_Gimbal_Gravity_Simple_Config* config)
+float Calculate_Gimbal_Simple_Gravity_Comp(float pitch_angle, const Struct_Gimbal_Gravity_Simple_Config* config)
 {
     // 非法物理参数不参与控制，直接输出零扭矩，防止异常值向下游传播
     if (config == NULL
@@ -186,8 +182,7 @@ void Calculate_Gimbal_General_Gravity_Comp(const Struct_IMU_Data* chassis_imu,
  * @param config 恒定阻力幅值和过零连续化阈值
  * @return 与 target_omega 同向的模型补偿扭矩，单位 N*m；配置非法时返回 0
  */
-float Calculate_Gimbal_Axis_Resist_Low(float target_omega,
-                                       const Struct_Gimbal_Resist_Low_Config* config)
+float Calculate_Gimbal_Axis_Resist_Low(float target_omega, const Struct_Gimbal_Resist_Low_Config* config)
 {
     if (config == NULL
         || !isfinite(target_omega)
@@ -224,8 +219,7 @@ float Calculate_Gimbal_Axis_Resist_Low(float target_omega,
  * @param config 二次曲线、有效速度区间和最大补偿扭矩配置
  * @return 与 target_omega 同向的模型补偿扭矩，单位 N*m；配置非法时返回 0
  */
-float Calculate_Gimbal_Axis_Resist_High(float target_omega,
-                                        const Struct_Gimbal_Resist_High_Config* config)
+float Calculate_Gimbal_Axis_Resist_High(float target_omega, const Struct_Gimbal_Resist_High_Config* config)
 {
     if (config == NULL
         || !isfinite(target_omega)

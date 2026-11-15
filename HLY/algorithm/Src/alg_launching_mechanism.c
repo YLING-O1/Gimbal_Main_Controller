@@ -1,3 +1,13 @@
+/**
+ * @file alg_launching_mechanism.c
+ * @brief 发射机构单发、连发、热量限制与反转解卡的组合控制实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 复用卡弹处理和两类热量算法，协调摩擦轮及拨弹盘目标并更新电机控制输出。
+ * 控制计算按 1 ms 调用，在线检测按 100 ms 调用；角度使用 rad、角速度使用 rad/s。
+ */
+
 #include "alg_launching_mechanism.h"
 
 #include <float.h>
@@ -154,7 +164,7 @@ static void Launching_Sync_Module_State(
 }
 
 /**
- * @brief 写入三个视频算法组合后的默认参数。
+ * @brief 写入算法组合后的默认参数。
  * @param config 待填写配置。
  */
 void Launching_Mechanism_Default_Config(Struct_Launching_Config *config)

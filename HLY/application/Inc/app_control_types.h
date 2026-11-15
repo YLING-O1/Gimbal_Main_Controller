@@ -2,7 +2,8 @@
  * @file app_control_types.h
  * @brief 遥控、键鼠、视觉和执行目标共用的数据类型。
  * @author YLING
- * @date 2026/11/11
+ * @date 2026/11/15
+ *
  * 两个策略接口共享同一套状态布局；一次性命令只在当前控制周期有效。
  */
 #ifndef APP_CONTROL_TYPES_H

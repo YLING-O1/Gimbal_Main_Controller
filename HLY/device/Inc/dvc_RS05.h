@@ -1,6 +1,12 @@
-//
-// Created by YLING on 2026/11/14.
-//
+/**
+ * @file dvc_RS05.h
+ * @brief RS05 电机私有 CAN 与 MIT 协议的数据结构及控制接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义电机管理对象、报文标识与参数，声明命令打包、反馈解析和运行控制接口。
+ * 通信通过 drv_can 发送，调用方须配置电机及主机标识并选择匹配的协议接口。
+ */
 
 #ifndef GIMBAL_MAIN_CONTROLLER_DVC_RS05_H
 #define GIMBAL_MAIN_CONTROLLER_DVC_RS05_H

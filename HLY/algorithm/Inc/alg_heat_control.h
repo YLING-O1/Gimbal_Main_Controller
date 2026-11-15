@@ -1,3 +1,13 @@
+/**
+ * @file alg_heat_control.h
+ * @brief 裁判热量数据管理与允许发射频率计算接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义裁判数据可信标志、超时时间、热量余量和后备数据输入。
+ * 更新接口按 1 ms 周期调用，目标和允许发射频率单位为发/s。
+ */
+
 #ifndef GIMBAL_ALG_HEAT_CONTROL_H
 #define GIMBAL_ALG_HEAT_CONTROL_H
 
@@ -50,7 +60,7 @@ typedef struct
 } Struct_Heat_Control;
 
 /**
- * @brief 写入视频“热量控制算法”对应的默认参数。
+ * @brief 写入热量控制算法的默认参数。
  * @param config 待填写配置，传入 NULL 时直接返回。
  */
 void Heat_Control_Default_Config(Struct_Heat_Control_Config *config);
@@ -61,8 +71,7 @@ void Heat_Control_Default_Config(Struct_Heat_Control_Config *config);
  * @param config 用户配置；传入 NULL 时使用默认配置。
  * @return 初始化成功返回 1，参数非法返回 0。
  */
-uint8_t Heat_Control_Init(Struct_Heat_Control *heat_control,
-                          const Struct_Heat_Control_Config *config);
+uint8_t Heat_Control_Init(Struct_Heat_Control *heat_control, const Struct_Heat_Control_Config *config);
 
 /**
  * @brief 复位裁判数据和热量控制输出，保留配置。
@@ -75,8 +84,7 @@ void Heat_Control_Reset(Struct_Heat_Control *heat_control);
  * @param heat_control 算法对象。
  * @param trusted 非零表示链路可信，0 表示使用后备热量数据。
  */
-void Heat_Control_Set_Referee_Trusted(Struct_Heat_Control *heat_control,
-                                      uint8_t trusted);
+void Heat_Control_Set_Referee_Trusted(Struct_Heat_Control *heat_control, uint8_t trusted);
 
 /**
  * @brief 更新一帧裁判系统枪口热量数据。
@@ -95,8 +103,7 @@ void Heat_Control_Update_Referee_Data(Struct_Heat_Control *heat_control,
  * @param heat_control 算法对象。
  * @return 链路可信、数据有效且未超时返回 1，否则返回 0。
  */
-uint8_t Heat_Control_Referee_Is_Valid(
-    const Struct_Heat_Control *heat_control);
+uint8_t Heat_Control_Referee_Is_Valid(const Struct_Heat_Control *heat_control);
 
 /**
  * @brief 执行一次 1 ms 热量控制计算。
@@ -118,8 +125,7 @@ void Heat_Control_TIM_1ms_Update(Struct_Heat_Control *heat_control,
  * @param heat_control 算法对象。
  * @return 允许弹频，单位发/s；对象无效时返回 0。
  */
-float Heat_Control_Get_Allowed_Frequency(
-    const Struct_Heat_Control *heat_control);
+float Heat_Control_Get_Allowed_Frequency(const Struct_Heat_Control *heat_control);
 
 #ifdef __cplusplus
 }

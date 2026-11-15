@@ -1,3 +1,13 @@
+/**
+ * @file alg_clear_malfunction.c
+ * @brief 基于电流阈值和持续时间的拨弹盘卡弹处理实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 按 1 ms 周期更新卡弹状态，确认卡弹时记录反转目标角度并控制解卡时序。
+ * 向调用方提供反转标志和目标角度，由上层设置拨弹电机控制模式与目标。
+ */
+
 #include "alg_clear_malfunction.h"
 
 #include <float.h>

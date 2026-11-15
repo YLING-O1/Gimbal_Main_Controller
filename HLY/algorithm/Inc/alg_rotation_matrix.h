@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/6/29.
-//
+/**
+ * @file alg_rotation_matrix.h
+ * @brief 旋转矩阵、IMU 姿态及云台编码器数据的定义与运算接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 提供二维和三维旋转、矩阵乘法与转置、向量叉乘及底盘和云台姿态转换接口。
+ * 角度使用 rad；返回的动态矩阵由调用方通过 Free_Matrix 释放。
+ */
+
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H

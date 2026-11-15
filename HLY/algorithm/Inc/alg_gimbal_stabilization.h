@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/24.
-//
+/**
+ * @file alg_gimbal_stabilization.h
+ * @brief 二自由度云台视线自稳的配置、输入和目标生成接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义操作输入、底盘运动补偿模式、机械角限位及角度和角速度目标。
+ * 角度使用 rad、角速度使用 rad/s、时间使用 s；控制使能或模式切换时应同步目标角。
+ */
+
 
 #ifndef GIMBAL_ALG_GIMBAL_STABILIZATION_H
 #define GIMBAL_ALG_GIMBAL_STABILIZATION_H
@@ -11,9 +18,9 @@
 /**
  * @brief 自稳补偿模式
  *
- * BASIC 模式只补偿底盘 Z 轴对 Yaw 的影响。
- * LINE_OF_SIGHT 模式增加 Pitch 角引起的 Yaw/Roll 耦合，用于尽量保持枪管视线相对大地不动。
- * 二维云台没有 Roll 自由度，因此无论使用哪种模式，都不能保持完整的三维姿态不变。
+ * BASIC 模式只补偿底盘 Z 轴对 Yaw 的影响
+ * LINE_OF_SIGHT 模式增加 Pitch 角引起的 Yaw/Roll 耦合，用于尽量保持枪管视线相对大地不动
+ * 二维云台没有 Roll 自由度，因此无论使用哪种模式，都不能保持完整的三维姿态不变
  */
 typedef enum
 {
@@ -24,7 +31,7 @@ typedef enum
 /**
  * @brief 云台控制灵敏度及安全参数
  *
- * 单位约定：角度全部使用 rad，角速度全部使用 rad/s，时间全部使用 s。
+ * 单位约定：角度全部使用 rad，角速度全部使用 rad/s，时间全部使用 s
  */
 typedef struct
 {
@@ -55,7 +62,7 @@ typedef struct
  * @brief 遥控器与鼠标输入
  *
  * 这里保存的是原始输入量。若鼠标数据是“每个遥控数据包的位移增量”，上层必须保证不会在多个控制周期内重复消费同一个增量；
- * 更推荐在上层先换算为连续的角速度指令。
+ * 更推荐在上层先换算为连续的角速度指令
  */
 typedef struct
 {

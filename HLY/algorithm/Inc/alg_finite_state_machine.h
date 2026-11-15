@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/16.
-//
+/**
+ * @file alg_finite_state_machine.h
+ * @brief 有限状态机的状态数据与切换接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义状态使能标志、驻留计数和当前状态编号，状态数量受 STATUS_MAX 限制。
+ * 提供初始化、状态切换和周期计数接口，计数单位由调用周期决定。
+ */
+
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FINITE_STATE_MACHINE_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FINITE_STATE_MACHINE_H

@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/24.
-//
+/**
+ * @file alg_gimbal_compensation.h
+ * @brief 云台重力矩与转动阻力前馈补偿的参数及接口。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 定义简易和一般重力补偿、恒定与二次拟合阻力补偿所需的模型参数。
+ * 角度使用 rad、角速度使用 rad/s，输出为模型坐标系下的扭矩，单位 N*m。
+ */
+
 
 #ifndef GIMBAL_ALG_RESISTANCE_AND_GRAVITY_COMPENSATION_H
 #define GIMBAL_ALG_RESISTANCE_AND_GRAVITY_COMPENSATION_H
@@ -11,9 +18,9 @@
 #define GIMBAL_GRAVITY_CONSTANT 9.80665f
 
 /**
- * @note 本模块中的角度统一使用 rad，角速度统一使用 rad/s，长度统一使用 m，质量统一使用 kg，函数输出统一为模型坐标系下的 N*m。
- * @note 电机安装方向、减速比、力矩常数等硬件符号应在“模型扭矩 -> 电机指令”的映射层统一处理，
- *       不要通过把质量、gravity_k 等物理参数设为负数来修正。
+ * @note 本模块中的角度统一使用 rad，角速度统一使用 rad/s，长度统一使用 m，质量统一使用 kg，函数输出统一为模型坐标系下的 N*m
+ * @note 电机安装方向、减速比、力矩常数等硬件符号应在“模型扭矩 -> 电机指令”的映射层统一处理
+ *       不要通过把质量、gravity_k 等物理参数设为负数来修正
  */
 
 /**
@@ -36,7 +43,7 @@ typedef struct
      * r_P_Y：在P系下，从Pitch负载重心(P原点)指向Y原点/转轴参考点的向量。
      * 该向量必须在“Pitch编码器零位对应的固连坐标系”中标定，因此重心相对
      * 枪线的偏角 gamma 已包含在 xyz 三个分量中；一般重力算法只旋转 beta，
-     * 不应再额外把 gamma 加到 Pitch 角上。
+     * 不应再额外把 gamma 加到 Pitch 角上
      */
     float r_P_Y_x;
     float r_P_Y_y;

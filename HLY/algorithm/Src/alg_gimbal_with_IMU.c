@@ -1,6 +1,13 @@
-//
-// Created by 34285 on 2026/7/22.
-//
+/**
+ * @file alg_gimbal_with_IMU.c
+ * @brief 双 IMU 角速度解耦与云台角度、速度串级 PID 控制实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 结合底盘和云台角速度及编码器角度，计算 Yaw、Pitch 电机相对转动角速度。
+ * 复用 alg_PID 完成串级计算并叠加速度与电流前馈，控制输出由上层交给电机。
+ */
+
 #include "alg_gimbal_with_IMU.h"
 
 /**

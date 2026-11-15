@@ -2,7 +2,7 @@
  * @file dvc_BMI088.c
  * @brief BMI088 的 SPI 通信、初始化及采样数据换算实现。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
  * 加速度计和陀螺仪共用 SPI1，片选分别使用工程定义的 CS_Accel 和 CS_Gyro。
  * SPI 事务由 drv_spi 执行；本模块负责器件配置、寄存器读取和物理量换算。

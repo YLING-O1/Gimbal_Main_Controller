@@ -1,3 +1,13 @@
+/**
+ * @file alg_heat_control.c
+ * @brief 裁判热量与后备估算数据选择及发射频率限制实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 检查裁判数据可信性与时效性，结合本地估算计算热量余量。
+ * 按 1 ms 周期更新数据年龄，并依据冷却能力和停火、降频余量输出允许弹频。
+ */
+
 #include "alg_heat_control.h"
 
 #include <float.h>

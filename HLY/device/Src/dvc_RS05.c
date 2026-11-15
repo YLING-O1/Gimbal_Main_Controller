@@ -1,6 +1,13 @@
-//
-// Created by YLING on 2026/11/14.
-//
+/**
+ * @file dvc_RS05.c
+ * @brief RS05 电机私有 CAN 与 MIT 协议的命令打包和反馈解析实现。
+ * @author YLING
+ * @date 2026/11/15
+ *
+ * 构造控制与参数读写报文，经 drv_can 发送，并解析电机状态和物理量反馈。
+ * 提供使能、停止、模式切换及位置、速度和力矩目标相关接口。
+ */
+
 #include "dvc_RS05.h"
 
 

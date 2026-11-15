@@ -1,9 +1,11 @@
 /**
  * @file app_motor.c
- * @brief
+ * @brief 发射机构与云台电机初始化、CAN 反馈分发和周期控制实现。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
+ * 管理 CAN2 上的 M3508、M2006 和 RS05 电机对象，设置目标并更新反馈变量。
+ * 在 TIM6 周期回调中执行在线检测、PID 计算及 CAN 报文发送。
  */
 
 #include "stm32g4xx_hal.h"

@@ -2,7 +2,7 @@
  * @file drv_pwm.h
  * @brief 板载 HRTIM1 Timer C 单路 PWM 输出接口。
  * @author YLING
- * @date 2026/11/13
+ * @date 2026/11/15
  *
  * 由单个前台任务在 MX_HRTIM1_Init() 后调用，占空比以千分比表示。
  * TC1 从 PB12 输出，频率沿用 CubeMX 配置。
