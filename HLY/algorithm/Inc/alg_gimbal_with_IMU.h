@@ -14,7 +14,7 @@
 
 #include "alg_PID.h"
 #include "alg_rotation_matrix.h"
-#include <math.h>
+
 
 /**
  * @brief 云台串级控制器结构体

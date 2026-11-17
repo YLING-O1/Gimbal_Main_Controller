@@ -78,6 +78,7 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,// 关闭变速积分、积分分离
              PID_D_First_Enable);
 
+
     Gimbal_Pitch_Motor.Gimbal_Motor->HOST_CAN_ID = RS05_HOST_CAN_ID;
     Gimbal_Pitch_Motor.Gimbal_Motor->MOTOR_CAN_ID = 0x12;
     PID_Init(&Gimbal_Pitch_Motor.PID_Omega, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -94,8 +95,8 @@ void App_Gimbal_Motor_Init(void)
     if (Gimbal_Yaw_Motor.Gimbal_Motor == NULL) return;
     if (Gimbal_Pitch_Motor.Gimbal_Motor == NULL) return;
 
-    RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_ANGLE);
-    RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
+    // RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_ANGLE);
+    // RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
 
     RS05_Motor_Stop(&hfdcan2, Gimbal_Yaw_Motor.Gimbal_Motor);
     RS05_Motor_Stop(&hfdcan2, Gimbal_Pitch_Motor.Gimbal_Motor);
@@ -184,8 +185,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
         DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
         DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
         DJI_M2006_TIM_PID_PeriodElapsedCallback(&Feeding_Disc_Motor);
-        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
+
+        // RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
+        // RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
 
         TIM_FDCAN_PeriodElapsedCallback();
     }
@@ -203,6 +205,8 @@ void RS05_TIM_Alive_PeriodElapsedCallback(Struct_Gimbal_Motor *motor)
     {
         //电机断开连接
         motor->RS05_Status = Motor_Status_Disable;
+        // PID_Set_I_Error(&motor->PID_Angle, 0.0f);
+        // PID_Set_I_Error(&motor->PID_Omega, 0.0f);
         PID_Set_I_Error(&motor->PID_Angle, 0.0f);
         PID_Set_I_Error(&motor->PID_Omega, 0.0f);
     }

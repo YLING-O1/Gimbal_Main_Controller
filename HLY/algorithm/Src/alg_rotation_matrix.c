@@ -9,6 +9,8 @@
  */
 
 #include "alg_rotation_matrix.h"
+#include <stdlib.h>
+#include <math.h>
 
 /**
  * @brief 创建一个指定行数和列数的矩阵

@@ -12,8 +12,6 @@
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H
 
-#include <stdlib.h>
-#include <math.h>
 
 //IMU物理量数据结构体
 typedef struct
@@ -30,7 +28,21 @@ typedef struct
     float Roll;
     float Pitch;
     float Yaw;
-}Struct_IMU_Data;
+
+    float temperature;
+} Struct_IMU_Data;
+
+/**
+ * @brief 云台电机编码器数据结构体
+ */
+typedef struct
+{
+    //Yaw 关节相对底盘的机械角,需要处理编码器零偏、电机方向和减速比，不能直接用云台 IMU 的 Yaw 姿态角代替
+    float Yaw;
+    //Pitch 关节相对 Yaw 机构的机械角,需要处理编码器零偏、电机方向和减速比，不能直接用云台 IMU 的 Pitch 姿态角代替
+    float Pitch;
+    // float Roll; // RM机器人云台一般没有Roll轴，如果有请取消注释
+} Struct_Gimbal_Encoder_Data;
 
 // 定义矩阵结构体
 typedef struct
@@ -38,17 +50,7 @@ typedef struct
     int rows;
     int columns;
     float *data; // 使用一维数组存储连续数据
-}Struct_Matrix;
-
-/**
- * @brief 云台电机编码器数据结构体
- */
-typedef struct
-{
-    float Yaw;
-    float Pitch;
-    // float Roll; // RM机器人云台一般没有Roll轴，如果有请取消注释
-} Struct_Gimbal_Encoder_Data;
+} Struct_Matrix;
 
 Struct_Matrix Create_Matrix(int rows, int cols);
 void Free_Matrix(Struct_Matrix *matrix);
