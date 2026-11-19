@@ -1,10 +1,10 @@
 /**
  * @file app_gimbal.h
- * @brief 云台应用模块。
+ * @brief 云台应用层的反馈配置、共享状态和控制接口。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/11/20
  *
- *
+ * 定义 IMU、编码器和机械零位的配置，声明初始化、周期更新及停机恢复相关接口。
  */
 
 #ifndef GIMBAL_G4_APP_GIMBAL_H
