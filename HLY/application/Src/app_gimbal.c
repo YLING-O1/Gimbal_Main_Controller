@@ -24,6 +24,9 @@ Struct_Gimbal_Comp_Torque gravity_torque = {0};
 Struct_Gimbal_Gravity_General_Config Gravity_Config = {0};
 Struct_Gimbal_Resist_Low_Config Yaw_Resist_Config = {0};
 Struct_Gimbal_Resist_Low_Config Pitch_Resist_Config = {0};
+
+Struct_BMI088_Data Gimbal_BMI088_Data = {0};
+
 float yaw_joint_torque_per_amp = 0.0f;/* Yaw 关节有效扭矩/电流系数，单位 N·m/A。 */
 float pitch_joint_torque_per_amp = 0.0f;/* Pitch 关节有效扭矩/电流系数，单位 N·m/A。 */
 
@@ -64,7 +67,29 @@ void App_Gimbal_Init(void)
      * 接入操作输入时，换成实际的 kx1、kx2、ky1、ky2。
      */
     Gimbal_Stabilization_Init(&Gimbal_Stabilizer, 0.0f, 0.0f, 0.0f, 0.0f, 0.001f);
+    Gimbal_Stabilization_Set_Input_Deadband(&Gimbal_Stabilizer, 10.0f, 0.0f);
 
+    /* 两轴允许的最大参考角速度，单位 rad/s，均填正数。 */
+    Gimbal_Stabilization_Set_Rate_Limits(&Gimbal_Stabilizer, 0.0f, 0.0f);
+
+    /* 相对机械零位的允许角度范围，单位 rad。1U 表示启用限位。 */
+    Gimbal_Stabilization_Set_Yaw_Angle_Limit(&Gimbal_Stabilizer, 0.0f, 0.0f, 1U);
+    Gimbal_Stabilization_Set_Pitch_Angle_Limit(&Gimbal_Stabilizer, 0.0f, 0.0f, 1U);
+
+    /* 保持当前初始化使用的默认模式。 */
+    Gimbal_Stabilization_Set_Mode(&Gimbal_Stabilizer, Gimbal_Stabilization_Mode_BASIC);
+
+    /* 质量为零时，一般重力补偿输出零扭矩。其余成员自动初始化为零。 */
+    Gravity_Config.mass = 0.0f;
+
+    /* 阻力幅值为零；阈值填正数，使配置满足接口要求。 */
+    Yaw_Resist_Config.constant_torque = 0.0f;   /* N·m */
+    Yaw_Resist_Config.cont_threshold  = 1.0f;  /* rad/s，仅用于零补偿配置 */
+
+    Pitch_Resist_Config.constant_torque = 0.0f;
+    Pitch_Resist_Config.cont_threshold  = 1.0f;
+
+    // Gimbal_Stabilization_Sync_Target(&Gimbal_Stabilizer, &Gimbal_Motor_State);
 }
 
 /**
@@ -83,6 +108,18 @@ uint8_t App_Gimbal_TIM_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *r
     Gimbal_Control.Pitch_Feedforward_Omega = 0.0f;
     Gimbal_Control.Yaw_Feedforward_Current = 0.0f;
     Gimbal_Control.Pitch_Feedforward_Current = 0.0f;
+
+    BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
+    Gimbal_Config.gimbal_imu->Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s;
+    Gimbal_Config.gimbal_imu->Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s;
+    Gimbal_Config.gimbal_imu->Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s;
+    Gimbal_Config.gimbal_imu->Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
+    Gimbal_Config.gimbal_imu->Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
+    Gimbal_Config.gimbal_imu->Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
+    Gimbal_Config.gimbal_imu->temperature = Gimbal_BMI088_Data.temperature_c;
+
+    // Gimbal_Config.gimbal_encoder->Yaw = RS05_Get_Now_Angle(Gimbal_Yaw_Motor.Gimbal_Motor);
+    // Gimbal_Config.gimbal_encoder->Pitch = RS05_Get_Now_Angle(Gimbal_Pitch_Motor.Gimbal_Motor);
 
     /* 1. 编码器反馈转换为当前机械角 alpha、beta。 */
     App_Calculate_Encoder_Motor(&Gimbal_Config, &Gimbal_Motor_State);
@@ -136,5 +173,107 @@ uint8_t App_Gimbal_TIM_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *r
                         Gimbal_Motor_State.yaw_angle,
                         Gimbal_Motor_State.pitch_angle);
 
+    return 1U;
+}
+
+/* 上电默认禁止输出。 */
+
+uint8_t gimbal_output_blocked = 1U;
+
+void App_Gimbal_Reset_PIDs(void)
+{
+    PID_Reset(&Gimbal_Control.PID_Yaw_Angle);
+    PID_Reset(&Gimbal_Control.PID_Yaw_Speed);
+    PID_Reset(&Gimbal_Control.PID_Pitch_Angle);
+    PID_Reset(&Gimbal_Control.PID_Pitch_Speed);
+}
+
+void App_Gimbal_Disable(void)
+{
+    gimbal_output_blocked = 1U;
+
+    /* 两轴独立处理：一轴未绑定，也要尝试停止另一轴。 */
+    if (Gimbal_Yaw_Motor.Gimbal_Motor != NULL) {
+        RS05_Motor_Stop(&hfdcan2, Gimbal_Yaw_Motor.Gimbal_Motor);
+    }
+    if (Gimbal_Pitch_Motor.Gimbal_Motor != NULL) {
+        RS05_Motor_Stop(&hfdcan2, Gimbal_Pitch_Motor.Gimbal_Motor);
+    }
+
+    App_Gimbal_Reset_PIDs();
+
+    Gimbal_Control.Yaw_Feedforward_Omega     = 0.0f;
+    Gimbal_Control.Pitch_Feedforward_Omega   = 0.0f;
+    Gimbal_Control.Yaw_Feedforward_Current   = 0.0f;
+    Gimbal_Control.Pitch_Feedforward_Current = 0.0f;
+    Gimbal_Control.Yaw_Output_Current        = 0.0f;
+    Gimbal_Control.Pitch_Output_Current      = 0.0f;
+
+    Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+}
+
+/**
+ * @brief 在输出已禁止、两轴已确认停机时，将目标同步到当前机械角。
+ * @param motor_state 本次反馈快照，机械角单位为 rad。
+ * @param feedback_fresh 两轴编码器和所需 IMU 的反馈均有效且未超时。
+ * @param stop_confirmed 两轴均已确认停机。
+ * @return 1 表示本次同步成功；0 表示未完成同步。
+ */
+uint8_t App_Gimbal_Prepare_Recovery(const Struct_Gimbal_Motor_State *motor_state,
+                                    uint8_t feedback_fresh,
+                                    uint8_t stop_confirmed)
+{
+    if (!gimbal_output_blocked || !stop_confirmed)
+    {
+        return 0U;
+    }
+
+    /* 先清旧标志，避免把上一次的同步成功误认为本次成功。 */
+    Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+
+    if (!feedback_fresh || motor_state == NULL ||
+        !isfinite(motor_state->yaw_angle) ||
+        !isfinite(motor_state->pitch_angle))
+    {
+        return 0U;
+    }
+
+    App_Gimbal_Reset_PIDs();
+    Gimbal_Stabilization_Sync_Target(&Gimbal_Stabilizer, motor_state);
+
+    return Gimbal_Stabilizer.target_synced ? 1U : 0U;
+}
+
+/* 仅当 gimbal_mode_pending 为 1 时，gimbal_pending_mode 才有效。 */
+static uint8_t gimbal_mode_pending = 0U;
+static Enum_Gimbal_Stabilization_Mode gimbal_pending_mode;
+
+/**
+ * @brief 在停机状态下登记模式请求，不改变当前运行模式
+ * @return 1 表示请求已接受或已经处于该模式；0 表示请求被拒绝
+ */
+uint8_t App_Gimbal_Request_Mode(Enum_Gimbal_Stabilization_Mode requested_mode, uint8_t stop_confirmed)
+{
+    /* 新请求取代旧请求；若新请求无效，不遗留旧请求。 */
+    gimbal_mode_pending = 0U;
+
+    if (!gimbal_output_blocked || !stop_confirmed)
+    {
+        return 0U;
+    }
+
+    if (requested_mode != Gimbal_Stabilization_Mode_BASIC &&
+        requested_mode != Gimbal_Stabilization_Mode_LINE_OF_SIGHT)
+    {
+        return 0U;
+    }
+
+    if (requested_mode == Gimbal_Stabilizer.config.stabilization_mode)
+    {
+        return 1U;  /* 模式没变，不清 PID，也不打断已有同步。 */
+    }
+
+    gimbal_pending_mode = requested_mode;
+    gimbal_mode_pending = 1U;
     return 1U;
 }

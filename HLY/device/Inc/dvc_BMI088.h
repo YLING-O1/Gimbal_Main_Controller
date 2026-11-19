@@ -2,7 +2,7 @@
  * @file dvc_BMI088.h
  * @brief BMI088 加速度计和陀螺仪驱动接口。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/11/18
  *
  * 两个传感器共用 SPI1，通过各自的片选引脚区分。
  * 对外提供初始化、三轴加速度、三轴角速度和独立温度读取接口。
@@ -29,15 +29,20 @@ typedef enum {
     BMI088_CONFIG_ERROR,    /* 配置寄存器的回读校验失败。 */
     BMI088_TIMEOUT,         /* 一次完整读取超过调用方预算。 */
     BMI088_TEMP_INVALID     /* 独立温度读取未获得有效结果。 */
-} BMI088_Status;
+} Enum_BMI088_Status;
 
-/** @brief 一次读取的物理量，各三轴数组按 X、Y、Z 顺序存放。 */
+/** @brief 一次读取的物理量，按传感器 X、Y、Z 轴分别保存。
+ *  加速度包含重力分量，加速度和角速度均未校正零偏。 */
 typedef struct {
-    float accel_m_s2[3]; /* 加速度，单位 m/s²，包含重力分量，未进行零偏校正。 */
-    float gyro_rad_s[3]; /* 角速度，单位 rad/s，未进行陀螺仪零偏校正。 */
+    float accel_x_m_s2;  /**< X 轴加速度，单位 m/s²。 */
+    float accel_y_m_s2;  /**< Y 轴加速度，单位 m/s²。 */
+    float accel_z_m_s2;  /**< Z 轴加速度，单位 m/s²。 */
+    float gyro_x_rad_s;  /**< X 轴角速度，单位 rad/s。 */
+    float gyro_y_rad_s;  /**< Y 轴角速度，单位 rad/s。 */
+    float gyro_z_rad_s;  /**< Z 轴角速度，单位 rad/s。 */
     float temperature_c; /* 温度，单位 ℃；温度通道无有效结果时为 NAN。 */
     uint32_t read_complete_ms; /* 主机完成整组读取的时间，不是芯片内部采样时刻。 */
-} BMI088_Sample;
+} Struct_BMI088_Data;
 
 /**
  * @brief 检查芯片标识、执行软复位并配置两个传感器。
@@ -47,7 +52,7 @@ typedef struct {
  *       加速度计量程为 ±6 g，陀螺仪量程为 ±2000 °/s，输出数据率均为 400 Hz。
  *       允许再次调用以重新初始化；初始化失败后需先恢复初始化再读取。
  */
-BMI088_Status BMI088_Init(void);
+Enum_BMI088_Status BMI088_Init(void);
 
 /**
  * @brief 阻塞读取最新的三轴加速度、三轴角速度和温度。
@@ -57,12 +62,12 @@ BMI088_Status BMI088_Init(void);
  *       所有读取均成功后才更新 sample，失败时保留调用者原有数据。
  *       本接口与初始化接口共用 SPI1 和驱动状态，应在同一任务中串行调用。
  */
-BMI088_Status BMI088_Read(BMI088_Sample *sample);
+Enum_BMI088_Status BMI088_Read(Struct_BMI088_Data *sample);
 
 /** @brief 独立读取加速度计内部温度（℃）。仅在成功时写入结果，单前台任务调用。 */
-BMI088_Status BMI088_ReadTemperature(float *temperature_c);
+Enum_BMI088_Status BMI088_ReadTemperature(float *temperature_c);
 // 仅在允许 SysTick 运行的前台使用；预算覆盖本次读取的所有 SPI 事务。
-BMI088_Status BMI088_Read_Timed(BMI088_Sample *sample, uint32_t budget_ms);
+Enum_BMI088_Status BMI088_Read_Timed(Struct_BMI088_Data *sample, uint32_t budget_ms);
 
 #ifdef __cplusplus
 }
