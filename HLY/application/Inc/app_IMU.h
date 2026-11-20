@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /** @brief 初始化传感器及 PWM 并设置目标温度，例 40.0f。首次测温前保持关闭。 */
-bool App_IMU_Init(float target_c);
+bool App_IMU_Init(float kp, float ki, float kd, float target_c);
 
 /** @brief 在主循环中频繁调用，内部按 1.5 s 节拍测温；未运行或本次控制失败返回 false。 */
 bool App_IMU_Update(void);

@@ -9,6 +9,7 @@
  */
 
 #include "stm32g4xx_hal.h"
+#include "app_gimbal.h"
 #include "app_motor.h"
 
 Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;

@@ -1,16 +1,17 @@
 /**
  * @file dvc_BMI088.h
- * @brief BMI088 加速度计和陀螺仪驱动接口。
+ * @brief BMI088 加速度计、陀螺仪和外部加热电阻的驱动接口。
  * @author YLING
- * @date 2026/11/18
+ * @date 2026/11/20
  *
  * 两个传感器共用 SPI1，通过各自的片选引脚区分。
- * 对外提供初始化、三轴加速度、三轴角速度和独立温度读取接口。
+ * 温控由独立接口启用；普通测温、加速度和角速度读取不会启动加热。
  */
 
 #ifndef GIMBAL_G4_DVC_BMI088_H
 #define GIMBAL_G4_DVC_BMI088_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -50,7 +51,7 @@ typedef struct {
  * @note 必须先完成 MX_GPIO_Init() 和 MX_SPI1_Init()。
  *       本接口使用阻塞式 SPI 和启动延时，应由单个任务调用，避免并发访问。
  *       加速度计量程为 ±6 g，陀螺仪量程为 ±2000 °/s，输出数据率均为 400 Hz。
- *       允许再次调用以重新初始化；初始化失败后需先恢复初始化再读取。
+ *       重新初始化会先停止正在运行的温控；初始化失败后需先恢复初始化再读取。
  */
 Enum_BMI088_Status BMI088_Init(void);
 
@@ -68,6 +69,27 @@ Enum_BMI088_Status BMI088_Read(Struct_BMI088_Data *sample);
 Enum_BMI088_Status BMI088_ReadTemperature(float *temperature_c);
 // 仅在允许 SysTick 运行的前台使用；预算覆盖本次读取的所有 SPI 事务。
 Enum_BMI088_Status BMI088_Read_Timed(Struct_BMI088_Data *sample, uint32_t budget_ms);
+
+/**
+ * @brief 初始化传感器和加热 PWM，首次有效测温前保持关闭。
+ * @param[in] kp 比例增益（‰/℃），按当前温差（目标温度减去实测温度）调节加热占空比。
+ * @param[in] ki 积分增益（‰/(℃·s)），按温差的时间积分调节占空比，取 0 时关闭积分项。
+ * @param[in] kd 微分增益（‰·s/℃），按温差的变化率调节占空比，取 0 时关闭微分项。
+ * @param[in] target_c 目标温度（℃），有效范围为 -40 至 84，含两端点。
+ * @return 成功返回 true；失败返回 false，加热保持关闭。
+ */
+bool BMI088_Heater_Init(float kp, float ki, float kd, float target_c);
+
+/**
+ * @brief 在同一前台任务反复调用；每 1.5 s 调整一次占空比，上限为 50%。
+ * @return 正常返回 true；未启动、超时或硬件故障时返回 false。
+ */
+bool BMI088_Heater_Update(void);
+
+/**
+ * @brief 立即关闭加热并停止温控，再次初始化前保持关闭。
+ */
+void BMI088_Heater_Stop(void);
 
 #ifdef __cplusplus
 }

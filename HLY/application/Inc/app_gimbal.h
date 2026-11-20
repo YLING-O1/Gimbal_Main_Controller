@@ -10,6 +10,7 @@
 #ifndef GIMBAL_G4_APP_GIMBAL_H
 #define GIMBAL_G4_APP_GIMBAL_H
 
+#include "alg_gimbal_compensation.h"
 #include "alg_gimbal_stabilization.h"
 #include "alg_rotation_matrix.h"
 #include "alg_gimbal_with_IMU.h"
@@ -45,6 +46,9 @@ extern Struct_Gimbal_Gravity_General_Config Gravity_Config;
 extern Struct_Gimbal_Resist_Low_Config Yaw_Resist_Config;
 extern Struct_Gimbal_Resist_Low_Config Pitch_Resist_Config;
 extern Struct_BMI088_Data Gimbal_BMI088_Data;
+
+extern Struct_Gimbal_RC_Input rc_input;
+
 extern float yaw_joint_torque_per_amp;
 extern float pitch_joint_torque_per_amp;
 

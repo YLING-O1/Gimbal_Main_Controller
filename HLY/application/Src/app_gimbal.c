@@ -9,9 +9,9 @@
 
 
 #include "alg_gimbal_with_IMU.h"
-#include "alg_gimbal_compensation.h"
 #include "alg_gimbal_stabilization.h"
 #include "alg_rotation_matrix.h"
+#include "app_IMU.h"
 #include "app_gimbal.h"
 #include "app_motor.h"
 
@@ -25,7 +25,14 @@ Struct_Gimbal_Gravity_General_Config Gravity_Config = {0};
 Struct_Gimbal_Resist_Low_Config Yaw_Resist_Config = {0};
 Struct_Gimbal_Resist_Low_Config Pitch_Resist_Config = {0};
 
+Struct_Gimbal_RC_Input rc_input = {0};
+
 Struct_BMI088_Data Gimbal_BMI088_Data = {0};
+static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
+
+static bool imu_ready = false;     /* BMI088 是否初始化成功 */
+static bool heater_running = 0;
+static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
 
 float yaw_joint_torque_per_amp = 0.0f;/* Yaw 关节有效扭矩/电流系数，单位 N·m/A。 */
 float pitch_joint_torque_per_amp = 0.0f;/* Pitch 关节有效扭矩/电流系数，单位 N·m/A。 */
@@ -45,6 +52,15 @@ void App_Calculate_Encoder_Motor(Struct_App_Gimbal_Control_Config *config, Struc
 void App_Gimbal_Init(void)
 {
     Gimbal_Controller_Init(&Gimbal_Control);
+
+    imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
+    heater_running = imu_ready;
+    last_read_ms = HAL_GetTick();
+
+    // /* 只想读取，不需要恒温 */
+    // imu_read_status = BMI088_Init();
+    // imu_ready = (imu_read_status == BMI088_OK);
+    // last_read_ms = HAL_GetTick();
 
     Gimbal_Control.PID_Yaw_Angle = Gimbal_Yaw_Motor.PID_Angle;
     Gimbal_Control.PID_Yaw_Speed = Gimbal_Yaw_Motor.PID_Omega;
@@ -100,7 +116,7 @@ void App_Gimbal_Init(void)
  */
 uint8_t App_Gimbal_TIM_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_input, float dt)
 {
-    /* 默认清零，防止本周期失败或关闭补偿时沿用旧值。 */
+    /* 默认清零，防止本周期失败或关闭补偿时沿用旧值 */
     Gimbal_Control.Yaw_Output_Current = 0.0f;
     Gimbal_Control.Pitch_Output_Current = 0.0f;
 
@@ -109,14 +125,55 @@ uint8_t App_Gimbal_TIM_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *r
     Gimbal_Control.Yaw_Feedforward_Current = 0.0f;
     Gimbal_Control.Pitch_Feedforward_Current = 0.0f;
 
-    BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
-    Gimbal_Config.gimbal_imu->Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s;
-    Gimbal_Config.gimbal_imu->Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s;
-    Gimbal_Config.gimbal_imu->Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s;
-    Gimbal_Config.gimbal_imu->Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
-    Gimbal_Config.gimbal_imu->Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
-    Gimbal_Config.gimbal_imu->Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
-    Gimbal_Config.gimbal_imu->temperature = Gimbal_BMI088_Data.temperature_c;
+    /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */
+    if (heater_running && !App_IMU_Update())
+    {
+        App_IMU_Stop();
+        heater_running = false;
+    }
+
+    /* 每 10 ms 读取一次全部七个值 */
+    uint32_t now_ms = HAL_GetTick();
+
+    if (imu_ready && (uint32_t)(now_ms - last_read_ms) >= 10U)
+    {
+        last_read_ms = now_ms;
+        imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
+    }
+
+    if (imu_read_status == BMI088_OK)
+    {
+        BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
+        Gimbal_Config.gimbal_imu->Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s;
+        Gimbal_Config.gimbal_imu->Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s;
+        Gimbal_Config.gimbal_imu->Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s;
+        Gimbal_Config.gimbal_imu->Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
+        Gimbal_Config.gimbal_imu->Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
+        Gimbal_Config.gimbal_imu->Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
+        Gimbal_Config.gimbal_imu->temperature = Gimbal_BMI088_Data.temperature_c;
+    }
+
+    // /* 只想读取，不需要恒温 */
+    // uint32_t now_ms = HAL_GetTick();
+    //
+    // if (imu_ready && (uint32_t)(now_ms - last_read_ms) >= 10U)
+    // {
+    //     last_read_ms = now_ms;
+    //     imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
+    //
+    //     if (imu_read_status == BMI088_OK)
+    //     {
+    //         BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
+    //         Gimbal_Config.gimbal_imu->Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s;
+    //         Gimbal_Config.gimbal_imu->Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s;
+    //         Gimbal_Config.gimbal_imu->Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s;
+    //         Gimbal_Config.gimbal_imu->Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
+    //         Gimbal_Config.gimbal_imu->Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
+    //         Gimbal_Config.gimbal_imu->Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
+    //         Gimbal_Config.gimbal_imu->temperature = Gimbal_BMI088_Data.temperature_c;
+    //     }
+    // }
+
 
     // Gimbal_Config.gimbal_encoder->Yaw = RS05_Get_Now_Angle(Gimbal_Yaw_Motor.Gimbal_Motor);
     // Gimbal_Config.gimbal_encoder->Pitch = RS05_Get_Now_Angle(Gimbal_Pitch_Motor.Gimbal_Motor);

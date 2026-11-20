@@ -1,13 +1,15 @@
 /**
  * @file dvc_BMI088.c
- * @brief BMI088 的 SPI 通信、初始化及采样数据换算实现。
+ * @brief BMI088 的 SPI 通信、物理量读取及板载电阻恒温控制。
  * @author YLING
- * @date 2026/11/19
+ * @date 2026/11/20
  *
  * 加速度计和陀螺仪共用 SPI1，片选分别使用工程定义的 CS_Accel 和 CS_Gyro。
- * SPI 事务由 drv_spi 执行；本模块负责器件配置、寄存器读取和物理量换算。
+ * 恒温控制复用 alg_PID 与 drv_pwm；普通采样不启动加热，温控须由同一前台任务维护。
  */
 #include "dvc_BMI088.h"
+#include "alg_PID.h"
+#include "drv_pwm.h"
 #include "drv_spi.h"
 #include "spi.h"
 
@@ -32,6 +34,18 @@ enum {
 
 /* 仅当芯片检查、复位和全部配置均成功后置为 true。 */
 static bool initialized;
+
+/* 板上四只 150 Ω、125 mW 加热电阻使用 5 V 供电，沿用 50% 占空比上限。 */
+enum { SAMPLE_INTERVAL_MS = 1500U, MAX_DUTY_PERMILLE = 500U };
+/* 台架起始参数：比例单位为 ‰/℃，积分单位为 ‰/(℃·s)。 */
+static const float cutoff_margin_c = 1.0f;
+static const float min_operating_c = -40.0f;
+static const float max_operating_c = 85.0f;
+
+static bool heater_running;
+static bool heater_healthy;
+static Struct_PID heater_pid;
+static uint32_t heater_last_update_ms;
 
 static const Drv_SPI_Device devices[] = {
     [ACCEL] = {&hspi1, CS_Accel_GPIO_Port, CS_Accel_Pin},
@@ -172,6 +186,9 @@ Enum_BMI088_Status BMI088_Init(void)
     };
 
     /* 重新初始化时先撤销就绪状态，防止失败后继续按已初始化处理。 */
+    if (heater_running) {
+        BMI088_Heater_Stop();
+    }
     initialized = false;
     if (__get_IPSR() != 0U || __get_PRIMASK() != 0U) 
     {
@@ -386,4 +403,117 @@ Enum_BMI088_Status BMI088_Read_Timed(Struct_BMI088_Data *sample, uint32_t budget
     sample->gyro_z_rad_s = signed_axis(&gyro[4]) * gyro_scale;
     sample->temperature_c = temperature;
     return BMI088_OK;
+}
+
+/**
+ * @brief 立即关闭加热输出并清除 PID 累积量，保留当前目标温度。
+ */
+static void suspend_heat(void)
+{
+    Drv_PWM_Stop();
+    PID_Reset(&heater_pid);
+}
+
+/**
+ * @brief 停止恒温控制并立即关闭加热输出，可重复调用。
+ */
+void BMI088_Heater_Stop(void)
+{
+    heater_running = false;
+    heater_healthy = false;
+    suspend_heat();
+}
+
+/**
+ * @brief 初始化 PWM 和 BMI088，设置目标温度；首次有效测温前保持加热关闭。
+ *
+ * @param[in] kp 比例增益（‰/℃），按当前温差（目标温度减去实测温度）调节加热占空比。
+ * @param[in] ki 积分增益（‰/(℃·s)），按温差的时间积分调节占空比，取 0 时关闭积分项。
+ * @param[in] kd 微分增益（‰·s/℃），按温差的变化率调节占空比，取 0 时关闭微分项。
+ * @param[in] target_c 目标温度（℃），有效范围为 -40 至 84，含两端点。
+ * @return 初始化成功返回 true，参数或硬件初始化失败返回 false。
+ * @note GPIO、SPI1 和 HRTIM1 须先初始化；从允许系统节拍运行的前台调用。
+ */
+bool BMI088_Heater_Init(float kp, float ki, float kd, float target_c)
+{
+    BMI088_Heater_Stop();
+    if (!isfinite(target_c) || target_c < min_operating_c || target_c > max_operating_c - cutoff_margin_c)
+    {
+        return false;
+    }
+    if (Drv_PWM_Init() != HAL_OK || BMI088_Init() != BMI088_OK)
+    {
+        return false;
+    }
+    /* 加热占空比以千分比计，微分增益由 kd 指定，前馈和死区关闭。 */
+    PID_Init(&heater_pid, kp, ki, kd, 0.0f, MAX_DUTY_PERMILLE, MAX_DUTY_PERMILLE,
+             SAMPLE_INTERVAL_MS / 1000.0f, 0.0f, PID_Dead_Zone_Continuous_Disable,
+             0.0f, 0.0f, 0.0f, PID_D_First_Disable);
+    PID_Set_Target(&heater_pid, target_c);
+    heater_last_update_ms = HAL_GetTick();
+    heater_running = true;
+    heater_healthy = true;
+    return true;
+}
+
+/**
+ * @brief 到达 1.5 s 采样周期时读取温度，使用 PI 调节加热电阻占空比
+ *
+ * @return 正常调节或因超过目标 1 ℃ 而停止加热时返回 true；未启动或故障时返回 false。
+ *         未到采样时间时返回上次状态。
+ * @note 需在同一前台任务反复调用。两次更新间隔超过 3 s 时，本次调用关闭加热并清除积分。
+ */
+bool BMI088_Heater_Update(void)
+{
+    if (!heater_running) {
+        return false;
+    }
+    uint32_t now = HAL_GetTick();
+    uint32_t elapsed_ms = now - heater_last_update_ms;
+    if (elapsed_ms < SAMPLE_INTERVAL_MS) {
+        return heater_healthy;
+    }
+    heater_last_update_ms = now;
+    if (elapsed_ms > 2U * SAMPLE_INTERVAL_MS) {
+        /* 前台调度中断后先关热并清除积分，下一节拍用新温度恢复。 */
+        suspend_heat();
+        heater_healthy = false;
+        return false;
+    }
+
+    float measured_c;
+    if (BMI088_ReadTemperature(&measured_c) != BMI088_OK || !isfinite(measured_c) ||
+        measured_c < min_operating_c || measured_c > max_operating_c) {
+        suspend_heat();
+        heater_healthy = false;
+        return false;
+    }
+    if (measured_c >= heater_pid.Target + cutoff_margin_c) {
+        suspend_heat();
+        heater_healthy = true;
+        return true;
+    }
+
+    PID_Set_Now(&heater_pid, measured_c);
+    heater_pid.D_T = (float)elapsed_ms / 1000.0f;
+    /* 用本次温差和上次积分判断加热端是否已饱和，实际占空比由 PID API 计算。 */
+    float previous_integral = PID_Get_I_Error(&heater_pid);
+    float error = heater_pid.Target - measured_c;
+    float duty_before_integration = heater_pid.K_P * error + heater_pid.K_I * previous_integral;
+    if (!PID_TIM_Adjust_PeriodElapsedCallback(&heater_pid)) {
+        suspend_heat();
+        heater_healthy = false;
+        return false;
+    }
+
+    if ((duty_before_integration >= MAX_DUTY_PERMILLE && error > 0.0f) ||
+        (duty_before_integration <= 0.0f && error < 0.0f)) {
+        PID_Set_I_Error(&heater_pid, previous_integral);
+    }
+    float command = fmaxf(0.0f, PID_Get_Out(&heater_pid));
+    heater_healthy = Drv_PWM_SetDuty((uint16_t)(command + 0.5f)) == HAL_OK;
+    if (!heater_healthy) {
+        suspend_heat();
+    }
+    return heater_healthy;
 }
