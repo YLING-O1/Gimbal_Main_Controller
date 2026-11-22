@@ -32,7 +32,7 @@
 /* USER CODE BEGIN Includes */
 
 #include "app_gimbal.h"
-#include "app_IMU.h"
+#include "app_motor.h"
 #include "drv_wdg.h"
 
 /* USER CODE END Includes */
@@ -66,19 +66,19 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static bool imu_ready = false;     /* BMI088 是否初始化成功 */
-static bool heater_running = 0;
-static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
-
-static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
-
-float a1 = 0.0f;
-float a2 = 0.0f;
-float a3 = 0.0f;
-float a4 = 0.0f;
-float a5 = 0.0f;
-float a6 = 0.0f;
-float a7 = 0.0f;
+// static bool imu_ready = false;     /* BMI088 是否初始化成功 */
+// static bool heater_running = 0;
+// static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
+//
+// static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
+//
+// float a1 = 0.0f;
+// float a2 = 0.0f;
+// float a3 = 0.0f;
+// float a4 = 0.0f;
+// float a5 = 0.0f;
+// float a6 = 0.0f;
+// float a7 = 0.0f;
 
 /* USER CODE END 0 */
 
@@ -126,13 +126,11 @@ int main(void)
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
 
-  imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
-  heater_running = imu_ready;
-  last_read_ms = HAL_GetTick();
+  App_Gimbal_Motor_Init();
 
-  // /* 只想读取，不需要恒温 */
-  // imu_read_status = BMI088_Init();
-  // imu_ready = (imu_read_status == BMI088_OK);
+
+  // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
+  // heater_running = imu_ready;
   // last_read_ms = HAL_GetTick();
 
   /* USER CODE END 2 */
@@ -145,53 +143,38 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-    /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */
-    if (heater_running && !App_IMU_Update())
-    {
-        App_IMU_Stop();
-        heater_running = false;
-    }
+    App_Gimbal_Motor_Run(10.0f, 10.0f,
+                         5.0f, 0.0f,
+                         0.0f, 2.0f);
 
-    /* 每 10 ms 读取一次全部七个值 */
-    uint32_t now_ms = HAL_GetTick();
 
-    if (imu_ready && (uint32_t)(now_ms - last_read_ms) >= 10U)
-    {
-        last_read_ms = now_ms;
-        imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
-    }
 
-    if (imu_read_status == BMI088_OK)
-    {
-        BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
-        a1 = Gimbal_BMI088_Data.gyro_x_rad_s;
-        a2 = Gimbal_BMI088_Data.gyro_y_rad_s;
-        a3 = Gimbal_BMI088_Data.gyro_z_rad_s;
-        a4 = Gimbal_BMI088_Data.accel_x_m_s2;
-        a5 = Gimbal_BMI088_Data.accel_y_m_s2;
-        a6 = Gimbal_BMI088_Data.accel_z_m_s2;
-        a7 = Gimbal_BMI088_Data.temperature_c;
-    }
-
-    // /* 只想读取，不需要恒温 */
+    // /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */
+    // if (heater_running && !App_IMU_Update())
+    // {
+    //     App_IMU_Stop();
+    //     heater_running = false;
+    // }
+    //
+    // /* 每 10 ms 读取一次全部七个值 */
     // uint32_t now_ms = HAL_GetTick();
     //
     // if (imu_ready && (uint32_t)(now_ms - last_read_ms) >= 10U)
     // {
     //     last_read_ms = now_ms;
     //     imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
+    // }
     //
-    //     if (imu_read_status == BMI088_OK)
-    //     {
-    //         BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
-    //       a1 = Gimbal_BMI088_Data.gyro_x_rad_s;
-    //       a2 = Gimbal_BMI088_Data.gyro_y_rad_s;
-    //       a3 = Gimbal_BMI088_Data.gyro_z_rad_s;
-    //       a4 = Gimbal_BMI088_Data.accel_x_m_s2;
-    //       a5 = Gimbal_BMI088_Data.accel_y_m_s2;
-    //       a6 = Gimbal_BMI088_Data.accel_z_m_s2;
-    //       a7 = Gimbal_BMI088_Data.temperature_c;
-    //     }
+    // if (imu_read_status == BMI088_OK)
+    // {
+    //     BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
+    //     a1 = Gimbal_BMI088_Data.gyro_x_rad_s;
+    //     a2 = Gimbal_BMI088_Data.gyro_y_rad_s;
+    //     a3 = Gimbal_BMI088_Data.gyro_z_rad_s;
+    //     a4 = Gimbal_BMI088_Data.accel_x_m_s2;
+    //     a5 = Gimbal_BMI088_Data.accel_y_m_s2;
+    //     a6 = Gimbal_BMI088_Data.accel_z_m_s2;
+    //     a7 = Gimbal_BMI088_Data.temperature_c;
     // }
 
     IWDG_Independent_Feed();

@@ -261,6 +261,10 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
     //     FDCAN1_Manage_Object.Callback_Function = Callback_Function;
     //     FDCAN_Filter_Mask_Config(&hfacan1, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
     //     FDCAN_Filter_Mask_Config(&hfacan1, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
+    //     HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_ACCEPT_IN_RX_FIFO0,
+    //                                  FDCAN_ACCEPT_IN_RX_FIFO0,
+    //                                  FDCAN_REJECT_REMOTE,
+    //                                  FDCAN_REJECT_REMOTE);
     // }
     // else
         if (hfdcan->Instance == FDCAN2)
@@ -269,6 +273,10 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
         FDCAN2_Manage_Object.Callback_Function = Callback_Function;
         FDCAN_Filter_Mask_Config(&hfdcan2, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
         FDCAN_Filter_Mask_Config(&hfdcan2, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
+        HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_ACCEPT_IN_RX_FIFO0,
+                                     FDCAN_ACCEPT_IN_RX_FIFO0,
+                                     FDCAN_REJECT_REMOTE,
+                                     FDCAN_REJECT_REMOTE);
     }
     else
         if (hfdcan->Instance == FDCAN3)
@@ -277,6 +285,10 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
         FDCAN3_Manage_Object.Callback_Function = Callback_Function;
         FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
         FDCAN_Filter_Mask_Config(&hfdcan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
+        HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_ACCEPT_IN_RX_FIFO0,
+                                     FDCAN_ACCEPT_IN_RX_FIFO0,
+                                     FDCAN_REJECT_REMOTE,
+                                     FDCAN_REJECT_REMOTE);
     }
 }
 
@@ -395,7 +407,7 @@ void TIM_FDCAN_PeriodElapsedCallback(void)
  *
  * @param hfdcan FDCAN编号
  */
-void HAL_FDCAN_RxFifo0MsgPendingCallback(FDCAN_HandleTypeDef *hfdcan)
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
     if (hfdcan->Instance == FDCAN1)
     {
@@ -422,7 +434,7 @@ void HAL_FDCAN_RxFifo0MsgPendingCallback(FDCAN_HandleTypeDef *hfdcan)
  *
  * @param hfdcan FDCAN编号
  */
-void HAL_FDCAN_RxFifo1MsgPendingCallback(FDCAN_HandleTypeDef *hfdcan)
+void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 {
     if (hfdcan->Instance == FDCAN1)
     {

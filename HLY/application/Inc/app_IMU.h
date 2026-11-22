@@ -6,6 +6,10 @@
  *
  * 在 CubeMX 初始化 GPIO、SPI1、HRTIM1 后先初始化，再从同一前台任务反复调用更新函数。
  * 目标温度单位为 ℃，故障或停止时关闭加热。
+ *
+ * 三轴角速度的静止均值:X −0.002448; Y −0.001605; Z +0.001793
+ * 
+ *
  */
 
 #ifndef GIMBAL_MAIN_CONTROLLER_APP_IMU_H

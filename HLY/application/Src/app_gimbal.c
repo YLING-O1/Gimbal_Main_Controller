@@ -90,7 +90,7 @@ void App_Gimbal_Init(void)
 
     /* 相对机械零位的允许角度范围，单位 rad。1U 表示启用限位。 */
     Gimbal_Stabilization_Set_Yaw_Angle_Limit(&Gimbal_Stabilizer, 0.0f, 0.0f, 1U);
-    Gimbal_Stabilization_Set_Pitch_Angle_Limit(&Gimbal_Stabilizer, 0.0f, 0.0f, 1U);
+    Gimbal_Stabilization_Set_Pitch_Angle_Limit(&Gimbal_Stabilizer, 1.75f, 2.30f, 1U);
 
     /* 保持当前初始化使用的默认模式。 */
     Gimbal_Stabilization_Set_Mode(&Gimbal_Stabilizer, Gimbal_Stabilization_Mode_BASIC);
