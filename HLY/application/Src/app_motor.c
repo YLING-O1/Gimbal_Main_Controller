@@ -60,10 +60,10 @@ void App_Gimbal_Motor_Init(void)
     DJI_M2006_Init(&hfdcan2, &Feeding_Disc_Motor, RM_Motor_ID_0x207, Control_Method_OMEGA,
                    36.0f, 4.0f);
 
-    PID_Init(&Feeding_Disc_Motor.PID_Omega, 50.0f, 0.001f, 0.0f, 0.0f, 1000.0f,
+    PID_Init(&Feeding_Disc_Motor.PID_Omega, 500.0f, 0.001f, 0.0f, 0.0f, 1000.0f,
              5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
-    PID_Init(&Feeding_Disc_Motor.PID_Angle, 5.0f, 0.0f, 0.0f, 0.0f, 0.5f,
+    PID_Init(&Feeding_Disc_Motor.PID_Angle, 50.0f, 0.0f, 0.0f, 0.0f, 0.5f,
              2.0f, 0.001f, 0.005f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 

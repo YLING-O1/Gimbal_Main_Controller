@@ -84,19 +84,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
   if (htim->Instance == TIM6)
   {
-    /* TIM6 为 1 ms 周期，每 100 次检查一次摩擦轮在线状态。 */
-    static uint16_t friction_alive_count = 0U;
-    if (++friction_alive_count >= 100U)
-    {
-      friction_alive_count = 0U;
-
-      DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
-      DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
-      DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
-      RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-      RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
-    }
-
+    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
+    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
+    DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
+    RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
+    RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
 
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
@@ -104,7 +96,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
     RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
 
-    TIM_FDCAN_PeriodElapsedCallback();
+    FDCAN_TIM_PeriodElapsedCallback();
   }
 }
 
@@ -154,13 +146,10 @@ int main(void)
   MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
-  App_Gimbal_Motor_Init();
+  HAL_TIM_Base_Start_IT(&htim6);
 
-  // HAL_TIM_Base_Start_IT(&htim6);
-  if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
-  {
-    Error_Handler();
-  }
+
+  App_Gimbal_Motor_Init();
 
 
   // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
@@ -177,7 +166,8 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-    App_Gimbal_Motor_Run(10.0f, 10.0f,
+
+    App_Gimbal_Motor_Run(30.0f, 30.0f,
                          5.0f, 0.0f,
                          0.0f, 2.0f);
 

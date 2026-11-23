@@ -52,16 +52,16 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOC, CAN2_STB_Pin|CS_Accel_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(GPIOC, CAN2_STB_Pin|RS485_2_DE_Pin|RS485_1_DE_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(CS_Gyro_GPIO_Port, CS_Gyro_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(CAN3_STB_GPIO_Port, CAN3_STB_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(CS_Accel_GPIO_Port, CS_Accel_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOC, RS485_2_DE_Pin|RS485_1_DE_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(CAN3_STB_GPIO_Port, CAN3_STB_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);

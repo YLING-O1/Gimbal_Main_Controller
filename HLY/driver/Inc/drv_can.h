@@ -139,7 +139,7 @@ extern Struct_FDCAN_Manage_Object FDCAN3_Manage_Object;
 uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hcan, Enum_RM_Motor_ID Motor_ID);
 void CAN_Init(FDCAN_HandleTypeDef *hcan, FDCAN_Call_Back Callback_Function);
 void FDCAN_Filter_Mask_Config(FDCAN_HandleTypeDef *hfdcan, uint32_t filter_index, uint32_t filter_config,
-                               uint32_t Filter_ID, uint32_t Mask_ID);
+                              uint32_t Filter_ID, uint32_t Mask_ID);
 
 /**
  * @brief 发送 8 字节经典 CAN 标准帧或扩展帧。
@@ -153,6 +153,6 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
                                   uint32_t ID,
                                   uint32_t IdType,
                                   const uint8_t *Data);
-void TIM_FDCAN_PeriodElapsedCallback(void);
+void FDCAN_TIM_PeriodElapsedCallback(void);
 
 #endif
