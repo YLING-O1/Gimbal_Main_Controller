@@ -52,6 +52,7 @@ void DJI_M3508_Init(FDCAN_HandleTypeDef *hfdcan, Struct_RM_Motor_M3508 *motor, E
     motor->Rx_Torque = 0;
     motor->Rx_Temperature = 0;
     motor->Pre_Encoder = 0;
+    motor->Encoder_Initialized = 0U;
     motor->Total_Encoder = 0;
     motor->Total_Round = 0;
     motor->RM_Motor_Status = Motor_Status_Disable;
@@ -273,6 +274,12 @@ void DJI_M3508_CAN_RxCpltCallback(Struct_RM_Motor_M3508 *motor, uint8_t *Rx_Data
     motor->Rx_Torque = (Rx_Data[4] << 8) | Rx_Data[5];
     motor->Rx_Temperature = Rx_Data[6];
 
+    if (motor->Encoder_Initialized == 0U)
+    {
+        motor->Pre_Encoder = motor->Rx_Encoder;
+        motor->Encoder_Initialized = 1U;
+    }
+
     delta_encoder = motor->Rx_Encoder - motor->Pre_Encoder;
     if (delta_encoder < -4096)
     {
@@ -324,6 +331,13 @@ void DJI_M3508_TIM_Alive_PeriodElapsedCallback(Struct_RM_Motor_M3508 *motor)
  */
 void DJI_M3508_TIM_PID_PeriodElapsedCallback(Struct_RM_Motor_M3508 *motor)
 {
+    if (motor->RM_Motor_Status != Motor_Status_Enable)
+    {
+        DJI_M3508_Set_Out(motor, 0.0f);
+        DJI_M3508_Output(motor);
+        return;
+    }
+
     switch (motor->Control_Method)
     {
         case Control_Method_OPENLOOP:

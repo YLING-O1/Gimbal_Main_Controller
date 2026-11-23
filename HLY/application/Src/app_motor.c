@@ -43,18 +43,16 @@ float Gimbal_Pitch_Motor_Angle = 0.0f;
 
 void App_Gimbal_Motor_Init(void)
 {
-    CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);
-
     //两个摩擦轮电机
     DJI_M3508_Init(&hfdcan2, &Friction_Wheel_Motor_Left, RM_Motor_ID_0x205, Control_Method_OMEGA,
-                   1, 10.0f);
+                   1.0f, 10.0f);
     DJI_M3508_Init(&hfdcan2, &Friction_Wheel_Motor_Right, RM_Motor_ID_0x206, Control_Method_OMEGA,
                    1.0f, 10.0f);
 
-    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 500.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
+    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 100.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
              5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
-    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 500.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
+    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 100.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
              5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
@@ -100,6 +98,8 @@ void App_Gimbal_Motor_Init(void)
     if (Gimbal_Yaw_Motor.Gimbal_Motor == NULL) return;
     if (Gimbal_Pitch_Motor.Gimbal_Motor == NULL) return;
 
+    CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);
+
     // RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_ANGLE);
     // RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
 
@@ -131,29 +131,25 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
         const uint8_t host_id = (uint8_t)id;
 
         const uint32_t frame_type = GET_CAN_REPLY_FRAME(id);
-        if ((frame_type != 0x02U && frame_type != 0x18U) ||
-            host_id != RS05_HOST_CAN_ID)
+        if ((frame_type != 0x02U && frame_type != 0x18U) || host_id != RS05_HOST_CAN_ID)
         {
             return;
         }
 
-        RS05_Motor_Manage_Object *yaw = Gimbal_Yaw_Motor.Gimbal_Motor;
-        RS05_Motor_Manage_Object *pitch = Gimbal_Pitch_Motor.Gimbal_Motor;
-
-        if (motor_id == yaw->MOTOR_CAN_ID)
+        if (motor_id == Gimbal_Yaw_Motor.Gimbal_Motor->MOTOR_CAN_ID)
         {
-            CAN_RS05_Call_Back(Rx_Buffer, yaw);
-            Gimbal_Yaw_Motor_Angle  = RS05_Get_Now_Angle(yaw);
-            Gimbal_Yaw_Motor_Omega  = RS05_Get_Now_Omega(yaw);
-            Gimbal_Yaw_Motor_Torque = RS05_Get_Now_Torque(yaw);
+            CAN_RS05_Call_Back(Rx_Buffer, Gimbal_Yaw_Motor.Gimbal_Motor);
+            Gimbal_Yaw_Motor_Angle  = RS05_Get_Now_Angle(Gimbal_Yaw_Motor.Gimbal_Motor);
+            Gimbal_Yaw_Motor_Omega  = RS05_Get_Now_Omega(Gimbal_Yaw_Motor.Gimbal_Motor);
+            Gimbal_Yaw_Motor_Torque = RS05_Get_Now_Torque(Gimbal_Yaw_Motor.Gimbal_Motor);
             Gimbal_Yaw_Motor.Flag++;
         }
-        else if (motor_id == pitch->MOTOR_CAN_ID)
+        else if (motor_id == Gimbal_Pitch_Motor.Gimbal_Motor->MOTOR_CAN_ID)
         {
-            CAN_RS05_Call_Back(Rx_Buffer, pitch);
-            Gimbal_Pitch_Motor_Angle  = RS05_Get_Now_Angle(pitch);
-            Gimbal_Pitch_Motor_Omega  = RS05_Get_Now_Omega(pitch);
-            Gimbal_Pitch_Motor_Torque = RS05_Get_Now_Torque(pitch);
+            CAN_RS05_Call_Back(Rx_Buffer, Gimbal_Pitch_Motor.Gimbal_Motor);
+            Gimbal_Pitch_Motor_Angle  = RS05_Get_Now_Angle(Gimbal_Pitch_Motor.Gimbal_Motor);
+            Gimbal_Pitch_Motor_Omega  = RS05_Get_Now_Omega(Gimbal_Pitch_Motor.Gimbal_Motor);
+            Gimbal_Pitch_Motor_Torque = RS05_Get_Now_Torque(Gimbal_Pitch_Motor.Gimbal_Motor);
             Gimbal_Pitch_Motor.Flag++;
         }
         return;
@@ -183,9 +179,11 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
     }
 }
 
-void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega, float  friction_wheel_motor_right_target_omega,
+void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
+                          float  friction_wheel_motor_right_target_omega,
                           float feeding_disc_motor_target_omega,
-                          float gimbal_yaw_motor_target_omega, float gimbal_yaw_motor_target_angle,
+                          float gimbal_yaw_motor_target_omega,
+                          float gimbal_yaw_motor_target_angle,
                           float gimbal_pitch_motor_target_angle)
 {
     DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, friction_wheel_motor_left_target_omega);
@@ -199,33 +197,7 @@ void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega, float  f
 
 }
 
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
-{
-    if (htim->Instance == TIM6)
-    {
-        /* TIM6 为 1 ms 周期，每 100 次检查一次摩擦轮在线状态。 */
-        static uint16_t friction_alive_count = 0U;
-        if (++friction_alive_count >= 100U)
-        {
-            friction_alive_count = 0U;
 
-            DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
-            DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
-            DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
-            RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-            RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
-        }
-
-
-        DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
-        DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
-        DJI_M2006_TIM_PID_PeriodElapsedCallback(&Feeding_Disc_Motor);
-        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-        RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
-
-        TIM_FDCAN_PeriodElapsedCallback();
-    }
-}
 
 void RS05_Set_Control_Method(Struct_Gimbal_Motor *motor, Enum_Control_Method control_method)
 {

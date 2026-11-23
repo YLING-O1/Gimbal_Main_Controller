@@ -51,6 +51,8 @@ typedef struct
     uint16_t Rx_Temperature;
     //上一次电机的编码器值
     uint16_t Pre_Encoder;
+    //是否已收到第一帧编码器反馈
+    uint8_t Encoder_Initialized;
     //电机总共的编码器值
     int64_t Total_Encoder;
     //电机总共的圈数

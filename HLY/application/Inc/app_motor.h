@@ -66,9 +66,11 @@ extern float Gimbal_Pitch_Motor_Angle;
 
 void App_Gimbal_Motor_Init(void);
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
-void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega, float  friction_wheel_motor_right_target_omega,
+void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
+                          float  friction_wheel_motor_right_target_omega,
                           float feeding_disc_motor_target_omega,
-                          float gimbal_yaw_motor_target_omega, float gimbal_yaw_motor_target_angle,
+                          float gimbal_yaw_motor_target_omega,
+                          float gimbal_yaw_motor_target_angle,
                           float gimbal_pitch_motor_target_angle);
 
 
