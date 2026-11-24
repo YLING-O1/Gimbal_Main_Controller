@@ -11,7 +11,6 @@
 #ifndef DRV_CAN_H
 #define DRV_CAN_H
 
-#include <stdbool.h>
 
 #include "stm32g4xx_hal.h"
 #include "drv_math.h"

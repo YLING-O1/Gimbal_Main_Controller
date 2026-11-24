@@ -16,8 +16,8 @@ Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
 Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
 Struct_RM_Motor_M2006 Feeding_Disc_Motor;
 
-static RS05_Motor_Manage_Object yaw_RS05;
-static RS05_Motor_Manage_Object pitch_RS05;
+static Struct_RS05_Motor_Manage_Object yaw_RS05;
+static Struct_RS05_Motor_Manage_Object pitch_RS05;
 
 Struct_Gimbal_Motor Gimbal_Yaw_Motor   = { .Gimbal_Motor = &yaw_RS05 };
 Struct_Gimbal_Motor Gimbal_Pitch_Motor = { .Gimbal_Motor = &pitch_RS05 };
@@ -103,9 +103,6 @@ void App_Gimbal_Motor_Init(void)
     // RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_ANGLE);
     // RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
 
-    RS05_Motor_Stop(&hfdcan2, Gimbal_Yaw_Motor.Gimbal_Motor);
-    RS05_Motor_Stop(&hfdcan2, Gimbal_Pitch_Motor.Gimbal_Motor);
-
     Set_Mode(&hfdcan2, 3, Gimbal_Yaw_Motor.Gimbal_Motor);
     Set_Mode(&hfdcan2, 3, Gimbal_Pitch_Motor.Gimbal_Motor);
 
@@ -114,7 +111,6 @@ void App_Gimbal_Motor_Init(void)
 
     Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Yaw_Motor.Gimbal_Motor);
     Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Pitch_Motor.Gimbal_Motor);
-
 }
 
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)

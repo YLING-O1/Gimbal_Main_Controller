@@ -24,7 +24,8 @@ extern "C" {
 
 typedef struct
 {
-    RS05_Motor_Manage_Object *Gimbal_Motor;
+    Struct_RS05_Motor_Manage_Object *Gimbal_Motor;
+    Struct_RS05_Parameter *RS05_Motor;
     Struct_PID PID_Angle;
     Struct_PID PID_Omega;
     Enum_Control_Method Control_Method;

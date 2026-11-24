@@ -148,7 +148,6 @@ int main(void)
 
   HAL_TIM_Base_Start_IT(&htim6);
 
-
   App_Gimbal_Motor_Init();
 
 
