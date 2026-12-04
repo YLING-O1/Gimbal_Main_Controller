@@ -144,9 +144,10 @@ int main(void)
   MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_TIM_Base_Start_IT(&htim6);
+
 
   App_Gimbal_Motor_Init();
+  HAL_TIM_Base_Start_IT(&htim6);
 
   // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
   // heater_running = imu_ready;

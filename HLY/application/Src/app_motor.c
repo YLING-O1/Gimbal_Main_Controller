@@ -65,7 +65,7 @@ void App_Gimbal_Motor_Init(void)
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
     //云台Yaw轴电机和Pitch轴电机
-    RobStride_RS05_Init(&hfdcan2, &Gimbal_Yaw_Motor, 0xFD, 0x11);
+    RobStride_RS05_Init(&hfdcan2, &Gimbal_Yaw_Motor, 0xFD, 0x0B);
     PID_Init(&Gimbal_Yaw_Motor.PID_Omega, 1.0f, 0.0f, 0.0f, 0.0f,
              0.5f, 2.0f,                                                    // 积分输出限幅、总输出限幅：A
              0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
@@ -77,10 +77,10 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_OMEGA);
-    Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
-    Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
+    // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
+    // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
 
-    RobStride_RS05_Init(&hfdcan2, &Gimbal_Pitch_Motor, 0xFD, 0x12);
+    RobStride_RS05_Init(&hfdcan2, &Gimbal_Pitch_Motor, 0xFD, 0x0C);
     PID_Init(&Gimbal_Pitch_Motor.PID_Omega, 0.0f, 0.0f, 0.0f, 0.0f,
              0.5f, 2.0f,                                                    // 积分输出限幅、总输出限幅：A
              0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
@@ -92,8 +92,8 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
-    Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
-    Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
+    // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
+    // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
 }
 
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
@@ -106,23 +106,21 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
     if (Rx_Buffer->Header.IdType == FDCAN_EXTENDED_ID)
     {
         uint32_t id = Rx_Buffer->Header.Identifier;
-        uint8_t host_id = BIT7_BIT0(id);
-        if (host_id != 0xFD)
+        if (BIT28_BIT24(id) != 0x02U || BIT7_BIT0(id) != 0xFD)
         {
             return;
         }
 
-        uint8_t motor_id = BIT15_BIT8(id);
-        switch (motor_id)
+        switch (BIT15_BIT8(id))
         {
-        case 0x11:
-            RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
+        case 0x0B:
+            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Yaw_Motor, Rx_Buffer->Rx_Data);
             Gimbal_Yaw_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Yaw_Motor);
             Gimbal_Yaw_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Yaw_Motor);
             Gimbal_Yaw_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Yaw_Motor);
             break;
-        case 0x12:
-            RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+        case 0x0C:
+            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Pitch_Motor, Rx_Buffer->Rx_Data);
             Gimbal_Pitch_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Pitch_Motor);
             Gimbal_Pitch_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Pitch_Motor);
             Gimbal_Pitch_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Pitch_Motor);

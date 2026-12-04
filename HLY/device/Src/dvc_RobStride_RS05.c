@@ -4,27 +4,27 @@
 #include "dvc_RobStride_RS05.h"
 #include <string.h>
 
-void Private_RobStride_RS05_Enable(
+HAL_StatusTypeDef Private_RobStride_RS05_Enable(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor)
 {
     uint8_t data[8] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     uint32_t id = (0x3 << 24) | (motor -> host_id << 8) | motor -> motor_id;
 
-    FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
+    return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
 }
 
-void Private_RobStride_RS05_Disable(
+HAL_StatusTypeDef Private_RobStride_RS05_Disable(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor)
 {
     uint8_t data[8] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     uint32_t id = (0x4 << 24) | (motor -> host_id << 8) | motor -> motor_id;
 
-    FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
+    return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
 }
 
-void Private_RobStride_RS05_Single_Parameter_Write(
+HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Write(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor,
     uint16_t index,
@@ -45,10 +45,10 @@ void Private_RobStride_RS05_Single_Parameter_Write(
     data[6] = (uint8_t)((bits >> 16) & 0xFF);
     data[7] = (uint8_t)((bits >> 24) & 0xFF);
 
-    FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
+    return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
 }
 
-void Private_RobStride_RS05_Set_Mode(
+HAL_StatusTypeDef Private_RobStride_RS05_Set_Mode(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor,
     uint16_t index,
@@ -66,7 +66,7 @@ void Private_RobStride_RS05_Set_Mode(
     data[6] = (uint8_t)((value >> 16) & 0xFF);
     data[7] = (uint8_t)((value >> 24) & 0xFF);
 
-    FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
+    return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
 }
 
 void RobStride_RS05_Init(

@@ -103,21 +103,21 @@ typedef struct
     // float    dcc_set;        /**< 0x702E RW PP 位置模式减速度，常态不启用，默认 10 rad/s² */
 } Struct_RobStride_Motor_RS05;
 
-void Private_RobStride_RS05_Enable(
+HAL_StatusTypeDef Private_RobStride_RS05_Enable(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor);
 
-void Private_RobStride_RS05_Disable(
+HAL_StatusTypeDef Private_RobStride_RS05_Disable(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor);
 
-void Private_RobStride_RS05_Single_Parameter_Write(
+HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Write(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor,
     uint16_t index,
     float value);
 
-void Private_RobStride_RS05_Set_Mode(
+HAL_StatusTypeDef Private_RobStride_RS05_Set_Mode(
     FDCAN_HandleTypeDef *hfdcan,
     Struct_RobStride_Motor_RS05 *motor,
     uint16_t index,
