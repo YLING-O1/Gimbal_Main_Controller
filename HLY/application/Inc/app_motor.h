@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-#define RS05_HOST_CAN_ID  0xFD
+#define RS05_FEEDBACK_TIMEOUT_MS 100U
 
 extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
 extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
@@ -45,12 +45,31 @@ extern float Gimbal_Pitch_Motor_Torque;
 extern float Gimbal_Pitch_Motor_Omega;
 extern float Gimbal_Pitch_Motor_Angle;
 
+typedef enum
+{
+    RS05_START_STOP,
+    RS05_START_SET_MODE,
+    RS05_START_ENABLE,
+    RS05_START_WAIT_FEEDBACK,
+    RS05_START_RUNNING
+} RS05_StartStep;
+
+typedef struct
+{
+    RS05_StartStep step;
+    uint32_t feedback_before_enable;
+    uint32_t enable_tick;
+    volatile uint32_t feedback_tick;
+    volatile uint8_t running_ok;
+} RS05_StartState;
+
 void App_Gimbal_Motor_Init(void);
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
 void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
                           float  friction_wheel_motor_right_target_omega,
                           float feeding_disc_motor_target_omega,
                           float gimbal_yaw_motor_omega,
+                          float gimbal_yaw_motor_angle,
                           float gimbal_pitch_motor_angle);
 
 #ifdef __cplusplus

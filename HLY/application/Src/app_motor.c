@@ -38,6 +38,28 @@ float Gimbal_Pitch_Motor_Torque = 0.0f;
 float Gimbal_Pitch_Motor_Omega = 0.0f;
 float Gimbal_Pitch_Motor_Angle = 0.0f;
 
+static HAL_StatusTypeDef App_RS05_StartInInit(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor)
+{
+    const uint32_t start_tick = HAL_GetTick();
+
+    while (HAL_FDCAN_GetTxFifoFreeLevel(hfdcan) < 2U)
+    {
+        if (HAL_GetTick() - start_tick >= 10U)
+        {
+            return HAL_TIMEOUT;
+        }
+    }
+
+    HAL_StatusTypeDef status = Private_RobStride_RS05_Set_Mode(hfdcan, motor, 0x7005U, 0x3);
+
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    return Private_RobStride_RS05_Enable(hfdcan, motor);
+}
+
 void App_Gimbal_Motor_Init(void)
 {
     CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);
@@ -67,16 +89,17 @@ void App_Gimbal_Motor_Init(void)
     //云台Yaw轴电机和Pitch轴电机
     RobStride_RS05_Init(&hfdcan2, &Gimbal_Yaw_Motor, 0xFD, 0x0B);
     PID_Init(&Gimbal_Yaw_Motor.PID_Omega, 1.0f, 0.0f, 0.0f, 0.0f,
-             0.5f, 2.0f,                                                    // 积分输出限幅、总输出限幅：A
+             0.5f, 10.0f,                                                    // 积分输出限幅、总输出限幅：A
              0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     PID_Init(&Gimbal_Yaw_Motor.PID_Angle, 1.0f, 0.0f, 0.0f, 0.0f,
-             0.1f, 1.0f,                                                    // 积分输出限幅、总输出限幅：rad/s
+             0.1f, 4.0f,                                                    // 积分输出限幅、总输出限幅：rad/s
              0.001f, 0.0f,                                                       // 计算周期：s；角度死区：rad
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_OMEGA);
+    App_RS05_StartInInit(&hfdcan2, &Gimbal_Yaw_Motor);
     // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
     // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
 
@@ -92,6 +115,7 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
+    App_RS05_StartInInit(&hfdcan2, &Gimbal_Pitch_Motor);
     // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
     // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
 }
@@ -158,6 +182,7 @@ void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
                           float  friction_wheel_motor_right_target_omega,
                           float feeding_disc_motor_target_omega,
                           float gimbal_yaw_motor_omega,
+                          float gimbal_yaw_motor_angle,
                           float gimbal_pitch_motor_angle)
 {
     DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, friction_wheel_motor_left_target_omega);
@@ -166,6 +191,6 @@ void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
     DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, feeding_disc_motor_target_omega);
 
     RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, gimbal_yaw_motor_omega);
+    //RobStride_RS05_Set_Target_Angle(&Gimbal_Yaw_Motor, gimbal_yaw_motor_angle);
     RobStride_RS05_Set_Target_Angle(&Gimbal_Pitch_Motor, gimbal_pitch_motor_angle);
 }
-
