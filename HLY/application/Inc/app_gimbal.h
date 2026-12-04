@@ -56,7 +56,6 @@ void App_Calculate_Encoder_Motor(Struct_App_Gimbal_Control_Config *config, Struc
 void App_Gimbal_Init(void);
 uint8_t App_Gimbal_TIM_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_input, float dt);
 
-void App_Gimbal_Disable(void);
 uint8_t App_Gimbal_Prepare_Recovery(const Struct_Gimbal_Motor_State *motor_state,
                                     uint8_t feedback_fresh,
                                     uint8_t stop_confirmed);

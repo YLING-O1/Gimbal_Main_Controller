@@ -11,7 +11,6 @@
 
 #include "drv_can.h"
 #include "app_motor.h"
-#include "dvc_RS05.h"
 #include <string.h>
 
 Struct_FDCAN_Manage_Object FDCAN1_Manage_Object = {0};
@@ -263,9 +262,10 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
     {
         FDCAN2_Manage_Object.FDCAN_Handler = hfdcan;
         FDCAN2_Manage_Object.Callback_Function = Callback_Function;
-        FDCAN_Filter_Mask_Config(&hfdcan2, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
-        FDCAN_Filter_Mask_Config(&hfdcan2, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
-        HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_ACCEPT_IN_RX_FIFO0,
+        FDCAN_Filter_Mask_Config(&hfdcan2, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200U, 0x7F0U);
+        FDCAN_Filter_Mask_Config(&hfdcan2, 1, FDCAN_FILTER_TO_RXFIFO1, 0x000U, 0x000U);
+        HAL_FDCAN_ConfigGlobalFilter(hfdcan,
+                                     FDCAN_ACCEPT_IN_RX_FIFO0,
                                      FDCAN_ACCEPT_IN_RX_FIFO1,
                                      FDCAN_REJECT_REMOTE,
                                      FDCAN_REJECT_REMOTE);
@@ -275,9 +275,10 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
     {
         FDCAN3_Manage_Object.FDCAN_Handler = hfdcan;
         FDCAN3_Manage_Object.Callback_Function = Callback_Function;
-        FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200, 0x7F0);
-        FDCAN_Filter_Mask_Config(&hfdcan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x10, 0xFC);
-        HAL_FDCAN_ConfigGlobalFilter(hfdcan, FDCAN_ACCEPT_IN_RX_FIFO0,
+        FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200U, 0x7F0U);
+        FDCAN_Filter_Mask_Config(&hfdcan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x000U, 0x000U);
+        HAL_FDCAN_ConfigGlobalFilter(hfdcan,
+                                     FDCAN_ACCEPT_IN_RX_FIFO0,
                                      FDCAN_ACCEPT_IN_RX_FIFO1,
                                      FDCAN_REJECT_REMOTE,
                                      FDCAN_REJECT_REMOTE);
@@ -377,8 +378,6 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
 void FDCAN_TIM_PeriodElapsedCallback(void)
 {
     FDCAN_Send_Data(&hfdcan2, 0x1FF, FDCAN_STANDARD_ID, CAN2_0x1FF_Tx_Data);
-    Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Yaw_Motor.Gimbal_Motor);
-    Set_iq_ref(&hfdcan2, 0.0f, Gimbal_Pitch_Motor.Gimbal_Motor);
 }
 
 /**

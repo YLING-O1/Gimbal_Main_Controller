@@ -87,14 +87,12 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
     DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
     DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
-    RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-    RS05_TIM_Alive_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
+
 
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
     DJI_M2006_TIM_PID_PeriodElapsedCallback(&Feeding_Disc_Motor);
-    RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Yaw_Motor);
-    RS05_TIM_PID_PeriodElapsedCallback(&Gimbal_Pitch_Motor);
+
 
     FDCAN_TIM_PeriodElapsedCallback();
   }
@@ -150,7 +148,6 @@ int main(void)
 
   App_Gimbal_Motor_Init();
 
-
   // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
   // heater_running = imu_ready;
   // last_read_ms = HAL_GetTick();
@@ -165,12 +162,9 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-
-    App_Gimbal_Motor_Run(30.0f, 30.0f,
-                         5.0f, 0.0f,
-                         0.0f, 2.0f);
-
-
+    App_Gimbal_Motor_Run(0.0f, 0.0f,
+                         10.0f,
+                         5.0f, 2.0f);
 
     // /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */
     // if (heater_running && !App_IMU_Update())

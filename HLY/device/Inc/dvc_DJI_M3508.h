@@ -69,7 +69,7 @@ typedef struct
     float Target_Omega;
     float Target_Torque;
     float Out;
-}Struct_RM_Motor_M3508;
+} Struct_RM_Motor_M3508;
 
 void DJI_M3508_Init(FDCAN_HandleTypeDef *hcan, Struct_RM_Motor_M3508 *motor, Enum_RM_Motor_ID motor_id,
                     Enum_Control_Method control_method, float gearbox_rate, float torque_max);
