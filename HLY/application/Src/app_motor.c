@@ -65,7 +65,7 @@ void App_Gimbal_Motor_Init(void)
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
     //云台Yaw轴电机和Pitch轴电机
-    RobStride_RS05_Init(&hfdcan2, &Gimbal_Pitch_Motor, 0xFD, 0x11);
+    RobStride_RS05_Init(&hfdcan2, &Gimbal_Yaw_Motor, 0xFD, 0x11);
     PID_Init(&Gimbal_Yaw_Motor.PID_Omega, 1.0f, 0.0f, 0.0f, 0.0f,
              0.5f, 2.0f,                                                    // 积分输出限幅、总输出限幅：A
              0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
