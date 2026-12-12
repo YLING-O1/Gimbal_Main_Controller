@@ -38,28 +38,6 @@ float Gimbal_Pitch_Motor_Torque = 0.0f;
 float Gimbal_Pitch_Motor_Omega = 0.0f;
 float Gimbal_Pitch_Motor_Angle = 0.0f;
 
-static HAL_StatusTypeDef App_RS05_StartInInit(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor)
-{
-    const uint32_t start_tick = HAL_GetTick();
-
-    while (HAL_FDCAN_GetTxFifoFreeLevel(hfdcan) < 2U)
-    {
-        if (HAL_GetTick() - start_tick >= 10U)
-        {
-            return HAL_TIMEOUT;
-        }
-    }
-
-    HAL_StatusTypeDef status = Private_RobStride_RS05_Set_Mode(hfdcan, motor, 0x7005U, 0x3);
-
-    if (status != HAL_OK)
-    {
-        return status;
-    }
-
-    return Private_RobStride_RS05_Enable(hfdcan, motor);
-}
-
 void App_Gimbal_Motor_Init(void)
 {
     CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);
@@ -99,9 +77,8 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_OMEGA);
-    App_RS05_StartInInit(&hfdcan2, &Gimbal_Yaw_Motor);
-    // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
-    // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
+    Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
+    Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
 
     RobStride_RS05_Init(&hfdcan2, &Gimbal_Pitch_Motor, 0xFD, 0x0C);
     PID_Init(&Gimbal_Pitch_Motor.PID_Omega, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -115,9 +92,8 @@ void App_Gimbal_Motor_Init(void)
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
-    App_RS05_StartInInit(&hfdcan2, &Gimbal_Pitch_Motor);
-    // Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
-    // Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
+    Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
+    Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
 }
 
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)

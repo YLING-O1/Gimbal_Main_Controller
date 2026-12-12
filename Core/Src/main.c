@@ -95,7 +95,10 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     FDCAN_TIM_PeriodElapsedCallback();
 
     RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
+    RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+
     RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
+    RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
   }
 }
 
@@ -145,8 +148,8 @@ int main(void)
   MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_TIM_Base_Start_IT(&htim6);
   App_Gimbal_Motor_Init();
+  HAL_TIM_Base_Start_IT(&htim6);
 
   // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
   // heater_running = imu_ready;
@@ -163,7 +166,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
 
     App_Gimbal_Motor_Run(0.0f, 0.0f,
-                         4.0f, -10.0f,
+                         14.0f, 10.0f,
                          0.0f, 2.0f);
 
     // /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */

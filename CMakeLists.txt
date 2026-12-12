@@ -81,6 +81,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         HLY/device/Src/dvc_DJI_GM6020.c
         HLY/device/Src/dvc_DJI_M2006.c
         HLY/device/Src/dvc_DJI_M3508.c
+        HLY/device/Src/dvc_YHorizon_JM.c
         HLY/driver/Src/drv_can.c
         HLY/driver/Src/drv_math.c
         HLY/driver/Src/drv_wdg.c
