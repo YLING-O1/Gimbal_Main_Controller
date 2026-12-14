@@ -46,7 +46,11 @@ add_executable(${CMAKE_PROJECT_NAME}
         HLY/device/Inc/dvc_remote.h
         HLY/device/Src/dvc_remote.c
         HLY/device/Inc/dvc_RobStride_RS05.h
-        HLY/device/Src/dvc_RobStride_RS05.c)
+        HLY/device/Src/dvc_RobStride_RS05.c
+        HLY/device/Inc/dvc_CRSF.h
+        HLY/device/Src/dvc_CRSF.c
+        HLY/driver/Inc/drv_uart.h
+        HLY/driver/Src/drv_uart.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)

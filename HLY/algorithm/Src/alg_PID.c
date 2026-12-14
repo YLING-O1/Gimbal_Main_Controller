@@ -11,32 +11,80 @@
 #include "alg_PID.h"
 
 /**
+ * @brief 将积分输出钳位到 I_Out_Max（若启用）并安全反算同步到 pid->I_Error
+ *
+ * @param pid PID结构体指针（需保证非 NULL 且 pid->K_I 有限且非零）
+ * @param target_i_out 目标积分输出值
+ * @param actual_i_out 输出参数，返回最终生效的积分输出值（允许为 NULL）
+ */
+static void PID_Clamp_I_Out_And_Sync_Error(Struct_PID *pid, float target_i_out, float *actual_i_out)
+{
+    float clamped_i_out = target_i_out;
+
+    if (isnan(clamped_i_out))
+    {
+        if (actual_i_out != NULL)
+        {
+            *actual_i_out = clamped_i_out;
+        }
+        return;
+    }
+
+    if (isfinite(pid->I_Out_Max) && pid->I_Out_Max > 0.0f)
+    {
+        MATH_CONSTRAIN(&clamped_i_out, -pid->I_Out_Max, pid->I_Out_Max);
+    }
+
+    float synced_i_error = clamped_i_out / pid->K_I;
+    if (!isfinite(synced_i_error))
+    {
+        uint8_t positive_error = ((clamped_i_out >= 0.0f) == (pid->K_I > 0.0f)) ? 1U : 0U;
+        synced_i_error = positive_error ? FLT_MAX : -FLT_MAX;
+        clamped_i_out = pid->K_I * synced_i_error;
+    }
+
+    pid->I_Error = synced_i_error;
+    if (actual_i_out != NULL)
+    {
+        *actual_i_out = clamped_i_out;
+    }
+}
+
+/**
  * @brief 初始化PID结构体并设置参数
  *
  * @param pid PID结构体指针
  * @param k_p 比例系数
  * @param k_i 积分系数
  * @param k_d 微分系数
- * @param k_f 前馈系数
- * @param i_out_max 积分限幅（0为不限）
- * @param out_max 输出限幅（0为不限）
- * @param d_t PID周期（秒）
- * @param dead_zone 死区，误差绝对值低于此值视为0
+ * @param k_f 目标值微分（速度）前馈系数，f_out = K_F * (Target - Pre_Target) / D_T
+ * @param i_out_max 积分限幅（>=0，0为不限）
+ * @param out_max 输出限幅（>=0，0为不限；启用时自动开启条件积分抗饱和）
+ * @param d_t PID周期（秒，必须 > 0）
+ * @param dead_zone 死区（>=0），原始误差绝对值不大于此值时视为 0
  * @param dead_zone_continuous 是否开启连续死区
- * @param i_variable_a 变速积分阈值A（0为不启用）
- * @param i_variable_b 变速积分区间B（0为不启用）
- * @param i_separate_threshold 积分分离阈值（0为不启用）
+ * @param i_variable_a 变速积分定速内段阈值A（>=0，仅在 B > 0 时生效）
+ * @param i_variable_b 变速积分变速区间B（>=0，0为不启用变速积分）
+ * @param i_separate_threshold 积分分离阈值（>=0，0为不启用；大误差冻结同向积分并允许反向消积分）
  * @param d_first 是否微分先行（Enum_PID_D_First）
  */
 void PID_Init(Struct_PID *pid, float k_p, float k_i, float k_d, float k_f, float i_out_max,float out_max,
               float d_t,float dead_zone, Enum_PID_Dead_Zone_Continuous dead_zone_continuous,
               float i_variable_a, float i_variable_b, float i_separate_threshold, Enum_PID_D_First d_first)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
+
     //初始化内部变量为0
     pid->Pre_Now = 0.0f;
     pid->Pre_Target = 0.0f;
     pid->Pre_Out = 0.0f;
     pid->Pre_Error = 0.0f;
+    pid->Pre_D_Out = 0.0f;
+    pid->Pre_F_Out = 0.0f;
+    pid->History_Valid = 0U;
     pid->Out = 0.0f;
     pid->I_Error = 0.0f;
     pid->Target = 0.0f;
@@ -56,16 +104,22 @@ void PID_Init(Struct_PID *pid, float k_p, float k_i, float k_d, float k_f, float
     pid->I_Variable_Speed_B = i_variable_b;
     pid->I_Separate_Threshold = i_separate_threshold;
     pid->D_First = d_first;
+    pid->D_Filter_Tau = 0.0f;
+    pid->F_Filter_Tau = 0.0f;
 }
 
 /**
  * @brief 获取PID的积分值
  *
  * @param pid PID结构体指针
- * @return 积分值
+ * @return 积分值（pid 为 NULL 时返回 0.0f）
  */
 float PID_Get_I_Error(Struct_PID *pid)
 {
+    if (pid == NULL)
+    {
+        return 0.0f;
+    }
     return pid->I_Error;
 }
 
@@ -73,10 +127,14 @@ float PID_Get_I_Error(Struct_PID *pid)
  * @brief 获取PID的输出值
  *
  * @param pid PID结构体指针
- * @return 输出值
+ * @return 输出值（pid 为 NULL 时返回 0.0f）
  */
 float PID_Get_Out(Struct_PID *pid)
 {
+    if (pid == NULL)
+    {
+        return 0.0f;
+    }
     return pid->Out;
 }
 
@@ -88,18 +146,38 @@ float PID_Get_Out(Struct_PID *pid)
  */
 void PID_Set_K_P(Struct_PID *pid, float k_p)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->K_P = k_p;
 }
 
 /**
- * @brief 设置PID的积分系数
+ * @brief 设置PID的积分系数；新旧 K_I 均非零时按比例缩放 I_Error 以实现无扰切换
  *
  * @param pid PID结构体指针
  * @param k_i 积分系数
  */
 void PID_Set_K_I(Struct_PID *pid, float k_i)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
+
+    float old_ki = pid->K_I;
     pid->K_I = k_i;
+
+    if (isfinite(old_ki) && isfinite(k_i) && isfinite(pid->I_Error) &&
+        old_ki != 0.0f && k_i != 0.0f)
+    {
+        float old_i_out = old_ki * pid->I_Error;
+        if (isfinite(old_i_out))
+        {
+            PID_Clamp_I_Out_And_Sync_Error(pid, old_i_out, NULL);
+        }
+    }
 }
 
 /**
@@ -110,17 +188,25 @@ void PID_Set_K_I(Struct_PID *pid, float k_i)
  */
 void PID_Set_K_D(Struct_PID *pid, float k_d)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->K_D = k_d;
 }
 
 /**
- * @brief 设置前馈系数
+ * @brief 设置目标值微分（速度）前馈系数
  *
  * @param pid PID结构体指针
- * @param k_f 前馈系数
+ * @param k_f 前馈系数，f_out = K_F * (Target - Pre_Target) / D_T
  */
 void PID_Set_K_F(Struct_PID *pid, float k_f)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->K_F = k_f;
 }
 
@@ -128,10 +214,14 @@ void PID_Set_K_F(Struct_PID *pid, float k_f)
  * @brief 设置积分限幅，0表示不限制
  *
  * @param pid PID结构体指针
- * @param i_out_max 积分限幅（0为不限）
+ * @param i_out_max 积分限幅（>=0，0为不限）
  */
 void PID_Set_I_Out_Max(Struct_PID *pid, float i_out_max)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->I_Out_Max = i_out_max;
 }
 
@@ -139,44 +229,90 @@ void PID_Set_I_Out_Max(Struct_PID *pid, float i_out_max)
  * @brief 设置输出限幅，0表示不限制
  *
  * @param pid PID结构体指针
- * @param out_max 输出限幅（0为不限）
+ * @param out_max 输出限幅（>=0，0为不限）
  */
 void PID_Set_Out_Max(Struct_PID *pid, float out_max)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->Out_Max = out_max;
 }
 
 /**
- * @brief 设置变速积分的定速内段阈值（A），0表示不启用
+ * @brief 设置变速积分的定速内段阈值（A），仅在 B > 0 时生效
  *
  * @param pid PID结构体指针
- * @param i_variable_a 阈值A（0为不启用）
+ * @param i_variable_a 阈值A（>=0）
  */
 void PID_Set_I_Variable_Speed_A(Struct_PID *pid, float i_variable_a)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->I_Variable_Speed_A = i_variable_a;
 }
 
 /**
- * @brief 设置变速积分的变速区间（B），0表示不启用
+ * @brief 设置变速积分的变速区间（B），0表示不启用变速积分
  *
  * @param pid PID结构体指针
- * @param i_variable_b 变速区间B（0为不启用）
+ * @param i_variable_b 变速区间B（>=0，0为不启用）
  */
 void PID_Set_I_Variable_Speed_B(Struct_PID *pid, float i_variable_b)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->I_Variable_Speed_B = i_variable_b;
 }
 
 /**
- * @brief 设置积分分离阈值，误差大于该阈值时会清零积分（0为不启用）
+ * @brief 设置积分分离阈值，误差大于该阈值时冻结同方向积分并允许反向消积分（0为不启用）
  *
  * @param pid PID结构体指针
  * @param i_separate_threshold 积分分离阈值（>=0，0为不启用）
  */
 void PID_Set_I_Separate_Threshold(Struct_PID *pid, float i_separate_threshold)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->I_Separate_Threshold = i_separate_threshold;
+}
+
+/**
+ * @brief 设置微分项一阶低通滤波时间常数 tau（秒），0表示不滤波
+ *
+ * @param pid PID结构体指针
+ * @param d_filter_tau 滤波时间常数（>=0，单位：秒）
+ */
+void PID_Set_D_Filter_Tau(Struct_PID *pid, float d_filter_tau)
+{
+    if (pid == NULL)
+    {
+        return;
+    }
+    pid->D_Filter_Tau = d_filter_tau;
+}
+
+/**
+ * @brief 设置前馈项一阶低通滤波时间常数 tau（秒），0表示不滤波
+ *
+ * @param pid PID结构体指针
+ * @param f_filter_tau 滤波时间常数（>=0，单位：秒）
+ */
+void PID_Set_F_Filter_Tau(Struct_PID *pid, float f_filter_tau)
+{
+    if (pid == NULL)
+    {
+        return;
+    }
+    pid->F_Filter_Tau = f_filter_tau;
 }
 
 /**
@@ -187,6 +323,10 @@ void PID_Set_I_Separate_Threshold(Struct_PID *pid, float i_separate_threshold)
  */
 void PID_Set_Target(Struct_PID *pid, float target)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->Target = target;
 }
 
@@ -198,6 +338,10 @@ void PID_Set_Target(Struct_PID *pid, float target)
  */
 void PID_Set_Now(Struct_PID *pid, float now)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->Now = now;
 }
 
@@ -209,14 +353,27 @@ void PID_Set_Now(Struct_PID *pid, float now)
  */
 void PID_Set_I_Error(Struct_PID *pid, float error)
 {
+    if (pid == NULL)
+    {
+        return;
+    }
     pid->I_Error = error;
 }
 
-/** @brief 清除 PID 积分与输出，按有限的当前值同步微分历史。 */
+/** @brief 清除 PID 积分、输出及微分/前馈历史，并置为首拍状态避免恢复冲击。 */
 void PID_Reset(Struct_PID *pid)
 {
-    if (pid == NULL) return;
-    pid->I_Error = pid->Out = pid->Pre_Out = pid->Pre_Error = 0.0f;
+    if (pid == NULL)
+    {
+        return;
+    }
+    pid->I_Error = 0.0f;
+    pid->Out = 0.0f;
+    pid->Pre_Out = 0.0f;
+    pid->Pre_Error = 0.0f;
+    pid->Pre_D_Out = 0.0f;
+    pid->Pre_F_Out = 0.0f;
+    pid->History_Valid = 0U;
     pid->Pre_Target = isfinite(pid->Target) ? pid->Target : 0.0f;
     pid->Pre_Now = isfinite(pid->Now) ? pid->Now : 0.0f;
 }
@@ -225,8 +382,11 @@ void PID_Reset(Struct_PID *pid)
  * @brief PID计算周期回调函数，执行P/I/D/F计算并更新 pid->Out
  *
  * 本函数应在定时周期（pid->D_T）到达时被调用以更新控制量。
+ * 首次调用或 PID_Reset 后首拍不输出微分和前馈项以消除冲击；
+ * 变速积分与积分分离均以原始误差绝对值 |Target - Now| 作为判断依据。
  *
  * @param pid PID结构体指针
+ * @return uint8_t 参数合法且运算未溢出返回 1，非法输入或溢出清零后返回 0
  */
 uint8_t PID_TIM_Adjust_PeriodElapsedCallback(Struct_PID *pid)
 {
@@ -240,135 +400,240 @@ uint8_t PID_TIM_Adjust_PeriodElapsedCallback(Struct_PID *pid)
     float f_out = 0.0f;
     //原始误差
     float raw_error = 0.0f;
-    //误差
+    //原始误差绝对值
+    float abs_raw_error = 0.0f;
+    //经死区处理后的误差
     float error = 0.0f;
-    //绝对值误差
-    float abs_error = 0.0f;
-    //线性变速积分
-    float speed_ratio = 0.0f;
+    //线性变速积分比例
+    float speed_ratio = 1.0f;
 
-    if (pid == NULL) return 0U;
-    if (!isfinite(pid->D_T) || pid->D_T <= 0.0f || !isfinite(pid->Target) || !isfinite(pid->Now) ||
+    if (pid == NULL)
+    {
+        return 0U;
+    }
+    if (!isfinite(pid->D_T) || pid->D_T <= 0.0f ||
+        !isfinite(pid->Target) || !isfinite(pid->Now) ||
         !isfinite(pid->K_P) || !isfinite(pid->K_I) || !isfinite(pid->K_D) || !isfinite(pid->K_F) ||
-        !isfinite(pid->Dead_Zone) || !isfinite(pid->Out_Max) || pid->Out_Max < 0.0f ||
-        !isfinite(pid->I_Out_Max) || pid->I_Out_Max < 0.0f || !isfinite(pid->I_Variable_Speed_A) ||
-        !isfinite(pid->I_Variable_Speed_B) || !isfinite(pid->I_Separate_Threshold))
+        !isfinite(pid->Dead_Zone) || pid->Dead_Zone < 0.0f ||
+        !isfinite(pid->Out_Max) || pid->Out_Max < 0.0f ||
+        !isfinite(pid->I_Out_Max) || pid->I_Out_Max < 0.0f ||
+        !isfinite(pid->I_Variable_Speed_A) || pid->I_Variable_Speed_A < 0.0f ||
+        !isfinite(pid->I_Variable_Speed_B) || pid->I_Variable_Speed_B < 0.0f ||
+        !isfinite(pid->I_Separate_Threshold) || pid->I_Separate_Threshold < 0.0f ||
+        !isfinite(pid->D_Filter_Tau) || pid->D_Filter_Tau < 0.0f ||
+        !isfinite(pid->F_Filter_Tau) || pid->F_Filter_Tau < 0.0f ||
+        !isfinite(pid->I_Error) ||
+        (pid->Dead_Zone_Continuous != PID_Dead_Zone_Continuous_Disable &&
+         pid->Dead_Zone_Continuous != PID_Dead_Zone_Continuous_Enable) ||
+        (pid->D_First != PID_D_First_Disable &&
+         pid->D_First != PID_D_First_Enable) ||
+        (pid->History_Valid != 0U && pid->History_Valid != 1U) ||
+        (pid->History_Valid != 0U &&
+         (!isfinite(pid->Pre_Now) || !isfinite(pid->Pre_Target) ||
+          !isfinite(pid->Pre_Error) || !isfinite(pid->Pre_D_Out) || !isfinite(pid->Pre_F_Out))))
     {
         PID_Reset(pid);
         return 0U;
     }
 
     raw_error = pid->Target - pid->Now;
-    error = raw_error;
-    abs_error = MATH_ABS(error);
-
-    //判断死区
-    if (pid->Dead_Zone_Continuous == PID_Dead_Zone_Continuous_Disable)
+    if (!isfinite(raw_error))
     {
-        if (abs_error < pid->Dead_Zone)
+        PID_Reset(pid);
+        return 0U;
+    }
+
+    abs_raw_error = fabsf(raw_error);
+    error = raw_error;
+
+    //判断死区（普通与连续死区边界统一为 |raw_error| <= Dead_Zone）
+    if (pid->Dead_Zone > 0.0f)
+    {
+        if (abs_raw_error <= pid->Dead_Zone)
         {
             error = 0.0f;
-            abs_error = 0.0f;
         }
+        else if (pid->Dead_Zone_Continuous == PID_Dead_Zone_Continuous_Enable)
+        {
+            error = (raw_error > 0.0f) ? (raw_error - pid->Dead_Zone) : (raw_error + pid->Dead_Zone);
+        }
+    }
+
+    //——————————————————————————————————————————计算P项——————————————————————————————————————————————————
+    p_out = pid->K_P * error;
+
+    //——————————————————————————————————————————计算D项——————————————————————————————————————————————————
+    if (pid->History_Valid == 0U || pid->K_D == 0.0f)
+    {
+        d_out = 0.0f;
     }
     else
     {
-        if (raw_error > pid->Dead_Zone)
+        float raw_d_out = 0.0f;
+        if (pid->D_First == PID_D_First_Disable)
         {
-            error = raw_error - pid->Dead_Zone;
-        }
-        else if (raw_error < -pid->Dead_Zone)
-        {
-            error = raw_error + pid->Dead_Zone;
+            //微分先行失能：使用原始误差求导避免普通死区边界跳变，死区内不输出误差微分
+            if (!(pid->Dead_Zone > 0.0f && abs_raw_error <= pid->Dead_Zone))
+            {
+                raw_d_out = pid->K_D * (raw_error - pid->Pre_Error) / pid->D_T;
+            }
         }
         else
         {
-            error = 0.0f;
+            //微分先行使能：对测量值进行微分
+            raw_d_out = -pid->K_D * (pid->Now - pid->Pre_Now) / pid->D_T;
         }
 
-        abs_error = fabsf(error);
+        if (pid->D_Filter_Tau > 0.0f)
+        {
+            float alpha = pid->D_T / (pid->D_Filter_Tau + pid->D_T);
+            d_out = pid->Pre_D_Out + alpha * (raw_d_out - pid->Pre_D_Out);
+        }
+        else
+        {
+            d_out = raw_d_out;
+        }
     }
 
-    //——————————————————————————————————————————计算P————————————————————————————————————————————————————
-    p_out = pid->K_P * error;
-
-    //——————————————————————————————————————————计算I————————————————————————————————————————————————————
-    //计算变速积分比例
-    if (pid->I_Variable_Speed_A <= 0.0f && pid->I_Variable_Speed_B <= 0.0f)
+    //——————————————————————————————————————————计算前馈F项——————————————————————————————————————————————
+    if (pid->History_Valid == 0U || pid->K_F == 0.0f)
     {
-        //非变速积分
-        speed_ratio = 1.0f;
-    }
-    else if (abs_error <= pid->I_Variable_Speed_A)
-    {
-        // 小误差，正常积分
-        speed_ratio = 1.0f;
-    }
-    else if (pid->I_Variable_Speed_B > 0.0f && abs_error < pid->I_Variable_Speed_A + pid->I_Variable_Speed_B)
-    {
-        // A～A+B 之间，积分速度线性减小
-        speed_ratio = 1.0f - (abs_error - pid->I_Variable_Speed_A) / pid->I_Variable_Speed_B;
+        f_out = 0.0f;
     }
     else
     {
-        // 误差大于A+B，停止积分
-        speed_ratio = 0.0f;
+        float raw_f_out = (pid->Target - pid->Pre_Target) / pid->D_T * pid->K_F;
+        if (pid->F_Filter_Tau > 0.0f)
+        {
+            float alpha = pid->D_T / (pid->F_Filter_Tau + pid->D_T);
+            f_out = pid->Pre_F_Out + alpha * (raw_f_out - pid->Pre_F_Out);
+        }
+        else
+        {
+            f_out = raw_f_out;
+        }
     }
 
-    // 防止异常参数使比例超出 0～1
+    //——————————————————————————————————————————计算I项——————————————————————————————————————————————————
+    //计算变速积分比例（按原始误差绝对值判断；I_Variable_Speed_B == 0 时不启用变速积分）
+    if (pid->I_Variable_Speed_B == 0.0f)
+    {
+        speed_ratio = 1.0f;
+    }
+    else if (abs_raw_error <= pid->I_Variable_Speed_A)
+    {
+        //小误差，正常积分
+        speed_ratio = 1.0f;
+    }
+    else if ((abs_raw_error - pid->I_Variable_Speed_A) < pid->I_Variable_Speed_B)
+    {
+        //A ~ A+B 之间，积分速度线性减小
+        speed_ratio = 1.0f - (abs_raw_error - pid->I_Variable_Speed_A) / pid->I_Variable_Speed_B;
+    }
+    else
+    {
+        //误差大于等于 A+B，停止积分
+        speed_ratio = 0.0f;
+    }
     MATH_CONSTRAIN(&speed_ratio, 0.0f, 1.0f);
 
-    //积分限幅
-    // Ki 为 0 时不计算积分，避免积分限幅除零
-    if (fabsf(pid->K_I) <= FLT_EPSILON)
+    if (pid->K_I == 0.0f)
     {
         pid->I_Error = 0.0f;
         i_out = 0.0f;
     }
     else
     {
-        // 判断是否允许累加积分
-        if (pid->I_Separate_Threshold <= 0.0f)
+        float prev_i_error = pid->I_Error;
+        float prev_i_out = pid->K_I * prev_i_error;
+        if (pid->I_Out_Max > 0.0f && (!isfinite(prev_i_out) || fabsf(prev_i_out) > pid->I_Out_Max))
         {
-            // 未启用积分分离
-            pid->I_Error += speed_ratio * pid->D_T * error;
+            PID_Clamp_I_Out_And_Sync_Error(pid, prev_i_out, &prev_i_out);
+            prev_i_error = pid->I_Error;
         }
-        else if (abs_error <= pid->I_Separate_Threshold)
+
+        float i_delta = speed_ratio * pid->D_T * error;
+        float next_i_error = prev_i_error;
+
+        if (pid->I_Separate_Threshold == 0.0f || abs_raw_error <= pid->I_Separate_Threshold)
         {
-            // 小误差区间允许积分
-            pid->I_Error += speed_ratio * pid->D_T * error;
+            //未启用积分分离或小误差区间：正常积分
+            next_i_error = prev_i_error + i_delta;
         }
         else
         {
-            // 大误差时清除历史积分，保证积分项不再参与输出
-            pid->I_Error = 0.0f;
+            //大误差区间：冻结同方向积分，允许反向消积分（不越过 0 形成新的同向积分）
+            if (prev_i_error > 0.0f && i_delta < 0.0f)
+            {
+                next_i_error = prev_i_error + i_delta;
+                if (next_i_error < 0.0f)
+                {
+                    next_i_error = 0.0f;
+                }
+            }
+            else if (prev_i_error < 0.0f && i_delta > 0.0f)
+            {
+                next_i_error = prev_i_error + i_delta;
+                if (next_i_error > 0.0f)
+                {
+                    next_i_error = 0.0f;
+                }
+            }
         }
 
-        // 必须在积分累加之后限幅
-        if (pid->I_Out_Max > 0.0f)
+        //积分限幅（先计算积分输出再限幅，避免小 K_I 误清零及除法溢出）
+        float candidate_i_out = pid->K_I * next_i_error;
+        if (pid->I_Out_Max > 0.0f && (!isfinite(candidate_i_out) || fabsf(candidate_i_out) > pid->I_Out_Max))
         {
-            float i_error_max = pid->I_Out_Max / fabsf(pid->K_I);
-
-            MATH_CONSTRAIN(&pid->I_Error, -i_error_max, i_error_max);
+            PID_Clamp_I_Out_And_Sync_Error(pid, candidate_i_out, &candidate_i_out);
+            next_i_error = pid->I_Error;
         }
 
-        i_out = pid->K_I * pid->I_Error;
-    }
+        //输出饱和抗积分饱和（条件积分：仅阻止继续推向饱和方向的积分累加）
+        float non_i_out = p_out + d_out + f_out;
+        if (pid->Out_Max > 0.0f && isfinite(non_i_out) && isfinite(prev_i_out) && isfinite(candidate_i_out))
+        {
+            float raw_out = non_i_out + candidate_i_out;
+            float delta_i_out = candidate_i_out - prev_i_out;
 
-    //——————————————————————————————————————————计算D项——————————————————————————————————————————————————
-    if (pid->D_First == PID_D_First_Disable)
-    {
-        //微分先行失能，对误差进行微分
-        d_out = pid->K_D * (error - pid->Pre_Error) / pid->D_T;
+            if (raw_out > pid->Out_Max && delta_i_out > 0.0f)
+            {
+                float max_allowed_i_out = pid->Out_Max - non_i_out;
+                if (prev_i_out >= max_allowed_i_out)
+                {
+                    pid->I_Error = prev_i_error;
+                    i_out = prev_i_out;
+                }
+                else
+                {
+                    PID_Clamp_I_Out_And_Sync_Error(pid, max_allowed_i_out, &i_out);
+                }
+            }
+            else if (raw_out < -pid->Out_Max && delta_i_out < 0.0f)
+            {
+                float min_allowed_i_out = -pid->Out_Max - non_i_out;
+                if (prev_i_out <= min_allowed_i_out)
+                {
+                    pid->I_Error = prev_i_error;
+                    i_out = prev_i_out;
+                }
+                else
+                {
+                    PID_Clamp_I_Out_And_Sync_Error(pid, min_allowed_i_out, &i_out);
+                }
+            }
+            else
+            {
+                pid->I_Error = next_i_error;
+                i_out = candidate_i_out;
+            }
+        }
+        else
+        {
+            pid->I_Error = next_i_error;
+            i_out = candidate_i_out;
+        }
     }
-    else
-    {
-        //微分先行使能，对测量值进行微分
-        d_out = -pid->K_D * (pid->Now - pid->Pre_Now) / pid->D_T;
-    }
-
-    //计算前馈
-    f_out = (pid->Target - pid->Pre_Target) / pid->D_T * pid->K_F;
 
     //计算总共的输出
     pid->Out = p_out + i_out + d_out + f_out;
@@ -379,7 +644,7 @@ uint8_t PID_TIM_Adjust_PeriodElapsedCallback(Struct_PID *pid)
     }
 
     //输出限幅
-    if (pid->Out_Max != 0.0f)
+    if (pid->Out_Max > 0.0f)
     {
         MATH_CONSTRAIN(&(pid->Out), -pid->Out_Max, pid->Out_Max);
     }
@@ -388,6 +653,9 @@ uint8_t PID_TIM_Adjust_PeriodElapsedCallback(Struct_PID *pid)
     pid->Pre_Now = pid->Now;
     pid->Pre_Target = pid->Target;
     pid->Pre_Out = pid->Out;
-    pid->Pre_Error = error;
+    pid->Pre_Error = raw_error;
+    pid->Pre_D_Out = d_out;
+    pid->Pre_F_Out = f_out;
+    pid->History_Valid = 1U;
     return 1U;
 }

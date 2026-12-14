@@ -32,8 +32,10 @@
 /* USER CODE BEGIN Includes */
 
 #include "app_gimbal.h"
+#include "app_IMU.h"
 #include "app_motor.h"
 #include "drv_wdg.h"
+#include "dvc_CRSF.h"
 
 /* USER CODE END Includes */
 
@@ -56,6 +58,28 @@
 
 /* USER CODE BEGIN PV */
 
+// static bool imu_ready = false;     /* BMI088 是否初始化成功 */
+// static bool heater_running = 0;
+// static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
+// static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
+// float a1 = 0.0f;
+// float a2 = 0.0f;
+// float a3 = 0.0f;
+// float a4 = 0.0f;
+// float a5 = 0.0f;
+// float a6 = 0.0f;
+// float a7 = 0.0f;
+
+float ch1 = 0.0f;
+float ch2 = 0.0f;
+float ch3 = 0.0f;
+float ch4 = 0.0f;
+uint16_t ch5 = 0.0f;
+uint16_t ch6 = 0.0f;
+uint16_t ch7 = 0.0f;
+uint16_t ch8 = 0.0f;
+
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -66,19 +90,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-// static bool imu_ready = false;     /* BMI088 是否初始化成功 */
-// static bool heater_running = 0;
-// static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
-//
-// static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
-//
-// float a1 = 0.0f;
-// float a2 = 0.0f;
-// float a3 = 0.0f;
-// float a4 = 0.0f;
-// float a5 = 0.0f;
-// float a6 = 0.0f;
-// float a7 = 0.0f;
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
@@ -148,6 +159,8 @@ int main(void)
   MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
+  CRSF_Init(&huart2);
+
   App_Gimbal_Motor_Init();
   HAL_TIM_Base_Start_IT(&htim6);
 
@@ -164,6 +177,21 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    CRSF_Process();
+
+    if (CRSF_IsFailsafe())
+    {
+      /* 失控处理 */
+    } else {
+      ch1 = (float)CRSF_GetUs(0);
+      ch2 = (float)CRSF_GetUs(1);
+      ch3 = (float)CRSF_GetUs(2);
+      ch4 = (float)CRSF_GetUs(3);
+      ch5 = CRSF_GetUs(4);
+      ch6 = CRSF_GetUs(5);
+      ch7 = CRSF_GetUs(6);
+      ch8 = CRSF_GetUs(7);
+    }
 
     App_Gimbal_Motor_Run(0.0f, 0.0f,
                          14.0f, 10.0f,

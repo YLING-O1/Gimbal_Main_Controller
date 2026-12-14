@@ -1,19 +1,20 @@
 /**
  * @file app_data_exchange.c
- * @brief 云台板间状态采集、经典 CAN 标准帧组包与 FDCAN3 收发实现。
+ * @brief 通过 FDCAN3 向底盘发送遥控通道数据并解析底盘回传的 IMU 和状态帧。
  * @author YLING
- * @date 2026/12/03
+ * @date 2026/12/14
  *
- * 发送侧从应用状态和 FDCAN3 采集快照，按固定字节位置编码到本次发送的缓冲区，
- * 复用 drv_can 的 FDCAN_Send_Data，由调用方决定发送周期并检查入队结果。
- *
- * 接收侧在 FDCAN3 中断回调中解析底盘按约定顺序回传的 0x101~0x105 数据帧与
- * 0x106 状态帧，数据帧解码结果写入 chassis_imu，状态帧解码结果写入 chassis_status。
+ * 在主循环中读取 CRSF 的 CH1~CH8 脉宽，以大端字节序组装两帧经典 CAN 数据。
+ * 接收中断回调解析 0x101~0x106 帧，更新 chassis_imu 和 chassis_status。
  */
 
 #include "app_data_exchange.h"
 #include "drv_can.h"
+#include "dvc_CRSF.h"
 #include <string.h>
+
+Struct_IMU_Data chassis_imu = {0};
+Struct_Chassis_To_Gimbal_Status chassis_status = {0};
 
 HAL_StatusTypeDef App_Data_Exchange_Init(void)
 {
@@ -22,6 +23,38 @@ HAL_StatusTypeDef App_Data_Exchange_Init(void)
         return HAL_OK;
     }
     return HAL_FDCAN_Start(&hfdcan3);
+}
+
+HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void)
+{
+    if (CRSF_IsFailsafe() || HAL_FDCAN_GetState(&hfdcan3) != HAL_FDCAN_STATE_BUSY)
+    {
+        return HAL_ERROR;
+    }
+
+    /* 发送前确认队列至少能容纳两帧，避免只排入前四个通道。 */
+    if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan3) < 2U)
+    {
+        return HAL_BUSY;
+    }
+
+    /* 先组好两帧，每路占两个字节，高字节在前。 */
+    uint8_t tx_data[2U * GIMBAL_TO_CHASSIS_FRAME_SIZE];
+    for (uint8_t i = 0U; i < 8U; ++i)
+    {
+        uint16_t channel_us = CRSF_GetUs(i);
+        Math_Endian_Reverse_16_Copy(&channel_us, &tx_data[i * sizeof(channel_us)]);
+    }
+
+    HAL_StatusTypeDef status = FDCAN_Send_Data(&hfdcan3, GIMBAL_TO_CHASSIS_RC_CH1_4_ID,
+                                              FDCAN_STANDARD_ID, tx_data);
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    return FDCAN_Send_Data(&hfdcan3, GIMBAL_TO_CHASSIS_RC_CH5_8_ID,
+                           FDCAN_STANDARD_ID, &tx_data[GIMBAL_TO_CHASSIS_FRAME_SIZE]);
 }
 
 void App_Data_Exchange_Chassis_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
@@ -85,7 +118,7 @@ void App_Data_Exchange_Chassis_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
             /* D3~D6 为底盘运行时间，大端；G4 按小端存储，用驱动层拷贝转换还原。 */
             Math_Endian_Reverse_32_Copy(&Rx_Buffer->Rx_Data[3], &chassis_status.uptime_ms);
         }
-        break;
+            break;
         default:
             /* 0x107~0x110 保留帧暂不处理。 */
             break;

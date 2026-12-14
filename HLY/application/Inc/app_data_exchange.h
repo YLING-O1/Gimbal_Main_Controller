@@ -1,11 +1,11 @@
 /**
  * @file app_data_exchange.h
- * @brief 云台经 FDCAN3 与底盘交换板间数据的帧定义与接口。
+ * @brief 云台与底盘通过 FDCAN3 交换遥控通道、IMU 数据和运行状态的帧定义与接口。
  * @author YLING
- * @date 2026/12/03
+ * @date 2026/12/14
  *
- * 底盘 → 云台：底盘按 0x101~0x105 数据帧与 0x106 状态帧的顺序回传 IMU 原始量
- * 与结算量，接收回调解析后写入共享的 Struct_IMU_Data 与状态结构体。
+ * 云台通过 0x302 和 0x303 发送 CH1~CH8 的脉宽，单位为微秒。
+ * 底盘通过 0x101~0x105 回传 IMU 数据，通过 0x106 回传运行状态。
  */
 
 #ifndef GIMBAL_MAIN_CONTROLLER_APP_DATA_EXCHANGE_H
@@ -21,11 +21,27 @@ extern "C" {
 #endif
 
 #define GIMBAL_TO_CHASSIS_STATUS_ID       0x301U
+#define GIMBAL_TO_CHASSIS_RC_CH1_4_ID     0x302U
+#define GIMBAL_TO_CHASSIS_RC_CH5_8_ID     0x303U
 #define GIMBAL_TO_CHASSIS_FRAME_SIZE      8U
 #define GIMBAL_TO_CHASSIS_VERSION         1U
 
 /** @brief 在 MX_FDCAN3_Init() 后调用以启动板间总线，已启动时返回 HAL_OK。 */
 HAL_StatusTypeDef App_Data_Exchange_Init(void);
+
+/* ------------------------------- 云台 → 底盘 ------------------------------- */
+/**
+ * @brief 将 CRSF 的 CH1~CH8 依次加入 FDCAN3 发送队列。
+ * @details 在 FDCAN3 启动后，由主循环在 CRSF_Process() 解析到新通道数据时调用。
+ *          每帧为 8 字节经典 CAN 标准帧，每路为大端 uint16_t 脉宽（1000~2000 µs）。
+ *          0x302 的 D0~D1、D2~D3、D4~D5、D6~D7 依次为 CH1、CH2、CH3、CH4。
+ *          0x303 的相同位置依次为 CH5、CH6、CH7、CH8。
+ * @retval HAL_OK 两帧均已入队。
+ * @retval HAL_BUSY 发送队列不足两个空位，本次未入队。
+ * @retval HAL_ERROR 遥控数据无效、FDCAN3 未启动或发送失败。
+ * @note 两帧独立入队，第二帧失败时第一帧可能已发出。
+ */
+HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void);
 
 /* ------------------------------- 底盘 → 云台 ------------------------------- */
 /**
@@ -45,7 +61,7 @@ HAL_StatusTypeDef App_Data_Exchange_Init(void);
  */
 
 /** 底盘 IMU 与结算数据的共享结构体，由接收回调写入，算法侧经指针使用。 */
-Struct_IMU_Data chassis_imu;
+extern Struct_IMU_Data chassis_imu;
 
 /** 状态帧 0x106 解码后的共享状态。 */
 typedef struct
@@ -58,7 +74,7 @@ typedef struct
 } Struct_Chassis_To_Gimbal_Status;
 
 /** 状态帧 0x106 的共享状态，由接收回调写入。 */
-Struct_Chassis_To_Gimbal_Status chassis_status;
+extern Struct_Chassis_To_Gimbal_Status chassis_status;
 
 /**
  * @brief FDCAN3 接收回调：解析底盘回传的 IMU 与结算数据。
