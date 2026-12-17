@@ -21,6 +21,10 @@ extern "C" {
 
 #define RS05_FEEDBACK_TIMEOUT_MS 100U
 
+/* RS05 电流指令最终安全上限（单位 A，电机协议上限 ±16 A，建议按实车留余量） */
+#define GIMBAL_YAW_MAX_CURRENT_A    10.0f
+#define GIMBAL_PITCH_MAX_CURRENT_A  10.0f
+
 extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
 extern Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
 extern Struct_RM_Motor_M2006 Feeding_Disc_Motor;
@@ -63,6 +67,7 @@ typedef struct
     volatile uint8_t running_ok;
 } RS05_StartState;
 
+float Gimbal_Clamp_Current(float value, float abs_max);
 void App_Gimbal_Motor_Init(void);
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
 void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,

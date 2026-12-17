@@ -2,10 +2,10 @@
  * @file dvc_CRSF.c
  * @brief ELRS 接收机（CRSF 协议）字节流解析与通道换算实现。
  * @author YLING
- * @date 2026/12/13
+ * @date 2026/12/14
  *
- * 通过查询 HAL RX DMA 剩余计数推进读指针，在主循环上下文完成 CRSF 帧同步、CRC8 校验、
- * 16×11 位通道解包与链路状态提取，无需占用全局 UART 回调。
+ * 通过 drv_uart 轮询循环 DMA 缓冲区，在主循环逐字节组帧、校验并解析通道和链路数据。
+ * 设备层保留协议解析状态，串口读指针和接收重启由驱动层管理。
  *
  * CRSF 帧格式：
  *   [ADDR] [LEN] [TYPE] [PAYLOAD ...] [CRC8]
@@ -14,6 +14,7 @@
  */
 
 #include "dvc_CRSF.h"
+#include "drv_uart.h"
 #include <string.h>
 
 /* ---------------------------- 协议定义 ---------------------------- */
@@ -30,7 +31,6 @@ crsf_state_t crsf;
 
 static UART_HandleTypeDef *crsf_huart = NULL;           /* 绑定的串口句柄 */
 static volatile uint8_t    dma_buf[CRSF_DMA_BUF_SIZE];  /* DMA 环形接收缓冲区 */
-static uint16_t            rd_idx = 0;                  /* 环形缓冲读指针 */
 static uint8_t             frame[CRSF_FRAME_MAX];       /* 当前正在拼装的 CRSF 帧 */
 static uint8_t             frame_pos = 0;               /* 当前帧已接收字节数 */
 static volatile bool       new_data = false;            /* 新通道帧到达标志 */
@@ -158,63 +158,39 @@ static void crsf_parse_byte(uint8_t b)
     }
 }
 
-/**
- * @brief 重置解析位置、清除串口错误标志并启动 DMA 循环接收。
- */
-static void crsf_start_rx(void)
+/** @brief 由 UART_Poll 在主循环中逐字节调用。 */
+static void CRSF_RxByte(uint8_t b)
 {
-    rd_idx    = 0;
-    frame_pos = 0;
-    __HAL_UART_CLEAR_FLAG(crsf_huart, UART_CLEAR_OREF | UART_CLEAR_NEF |
-                                      UART_CLEAR_PEF  | UART_CLEAR_FEF);
-    (void)HAL_UART_Receive_DMA(crsf_huart, (uint8_t *)dma_buf, CRSF_DMA_BUF_SIZE);
+    crsf.rx_bytes++;
+    crsf.last_rx_byte = b;
+    crsf_parse_byte(b);
 }
 
 /* ============================ 接口函数 ============================ */
 
-/**
- * @brief 初始化 CRSF 驱动状态并启动指定串口的 DMA 循环接收。
- *
- * @param[in] huart 已配置完成的 HAL UART 句柄指针（必须关联 Circular 模式 RX DMA）。
- * @return 成功返回 HAL_OK；huart 或其 hdmarx 为 NULL 时返回 HAL_ERROR。
- */
+/** @brief 绑定串口并启动接收，只有启动成功后才提交设备状态。 */
 HAL_StatusTypeDef CRSF_Init(UART_HandleTypeDef *huart)
 {
-    if (huart == NULL || huart->hdmarx == NULL) return HAL_ERROR; /* 必须配置 RX DMA */
+    if (crsf_huart != NULL) return HAL_BUSY;
+
+    HAL_StatusTypeDef status = UART_Init(huart, dma_buf, CRSF_DMA_BUF_SIZE, CRSF_RxByte);
+    if (status != HAL_OK) return status;
+
     memset(&crsf, 0, sizeof(crsf));
+    frame_pos = 0U;
+    new_data = false;
     crsf_huart = huart;
-    crsf_start_rx();
     return HAL_OK;
 }
 
-/**
- * @brief 轮询串口接收状态与 DMA 写指针，将缓冲区中的新字节送入解析状态机。
- *
- * @note 需在主循环中周期调用；若串口因错误中断退出接收状态，本函数会自动重启 DMA。
- */
+/** @brief 主循环轮询接收，接收不连续时丢弃未组装完成的帧。 */
 void CRSF_Process(void)
 {
     if (crsf_huart == NULL) return;
 
-    /* 串口出错导致 DMA 接收被 HAL 中止时，自动重启 */
-    if (crsf_huart->RxState != HAL_UART_STATE_BUSY_RX) {
-        (void)HAL_UART_AbortReceive(crsf_huart);
-        crsf.uart_restarts++;
-        crsf_start_rx();
-        return;
-    }
-
-    uint16_t wr_idx = (uint16_t)(CRSF_DMA_BUF_SIZE -
-                                 __HAL_DMA_GET_COUNTER(crsf_huart->hdmarx));
-    if (wr_idx >= CRSF_DMA_BUF_SIZE) wr_idx = 0;
-
-    while (rd_idx != wr_idx) {
-        uint8_t b = dma_buf[rd_idx];
-        crsf.rx_bytes++;
-        crsf.last_rx_byte = b;
-        crsf_parse_byte(b);
-        rd_idx = (uint16_t)((rd_idx + 1U) % CRSF_DMA_BUF_SIZE);
-    }
+    Enum_UART_Poll_Status status = UART_Poll(crsf_huart);
+    if (status != UART_POLL_OK) frame_pos = 0U;
+    if (status == UART_POLL_RESTARTED) crsf.uart_restarts++;
 }
 
 /**

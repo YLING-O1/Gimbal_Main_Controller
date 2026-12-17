@@ -12,20 +12,30 @@
 #define GIMBAL_G4_APP_LAUNCH_SYSTEM_H
 
 #include "alg_clear_malfunction.h"
-#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define ammo_num_per_round 12
+#define ammo_num_per_round            12
+
+/* 摩擦轮与供弹参数（按实车弹速和安装方向标定） */
+#define SHOOT_FRICTION_LEFT_DIR       ( 1.0f)   /* 左摩擦轮正向出弹方向（+1 或 -1） */
+#define SHOOT_FRICTION_RIGHT_DIR      (-1.0f)   /* 右摩擦轮正向出弹方向（通常与左侧相反） */
+#define SHOOT_FRICTION_TARGET_OMEGA   720.0f    /* 摩擦轮目标角速度（rad/s，无减速箱；约 6875 RPM） */
+#define SHOOT_FRICTION_READY_OMEGA    620.0f    /* 允许供弹和发弹检测的摩擦轮最低转速（rad/s） */
+
+#define SHOOT_FEEDING_DIR             ( 1.0f)   /* 拨弹盘正向供弹方向（+1 或 -1） */
+#define SHOOT_REQUEST_FREQ_HZ         5.0f      /* 开火时请求的期望弹频（发/秒），会被热量算法自动限频 */
 
 extern Struct_Clear_Malfunction_Config clear_malfunction_config;
 extern Struct_Clear_Malfunction clear_malfunction;
 
-
 void App_Launch_System_Init(void);
+void App_Shoot_Stop(void);
+void App_Shoot_Ready(void);
+void App_Shoot_Fire(void);
 void App_Feeding_Disc_Set_Motor(float target_omega);
 void App_Launch_System_Callback(void);
 void App_Launch_System_Update_Referee(float now_heat, float heat_limit, float heat_cd);

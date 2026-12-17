@@ -12,9 +12,12 @@
 #include "app_motor.h"
 #include "alg_heat_control.h"
 #include "alg_heat_control_no_referee_system.h"
+#include "alg_PID.h"
 #include "stm32g4xx_hal.h"
 #include <math.h>
 #include <stddef.h>
+
+#include "app_gimbal.h"
 
 Struct_Clear_Malfunction_Config clear_malfunction_config = {0};
 Struct_Clear_Malfunction clear_malfunction = {0};
@@ -24,8 +27,15 @@ Struct_Heat_Control_No_Referee heat_estimator = {0};
 Struct_Heat_Control_Config heat_config = {0};
 Struct_Heat_Control_No_Referee_Config estimator_config = {0};
 
+/* 前台（App_Remote_Control）写、TIM6（App_Launch_System_Callback）读的单向控制标志 */
+static volatile uint8_t shoot_enable = 0U;          /* 0: 发射关闭；1: 预热或开火 */
+static volatile uint8_t shoot_fire_requested = 0U;  /* 0: 停火；1: 请求供弹开火 */
+
 void App_Launch_System_Init(void)
 {
+    shoot_enable = 0U;
+    shoot_fire_requested = 0U;
+
     Heat_Control_Default_Config(&heat_config);
     heat_config.Ammo_Heat = 10.0f;//热量控制用它计算可持续弹频，例如冷却为 30/秒 时，平衡弹频为 30÷10=3 发/秒
     heat_config.Ceasefire_Margin = 20.0f;//剩余热量空间小于 20 时，将允许弹频设为 0
@@ -41,12 +51,13 @@ void App_Launch_System_Init(void)
     estimator_config.Ammo_Heat = 10.0f;//摩擦轮检测算法每确认发出一发弹丸，就给估算热量增加 10
     estimator_config.Heat_Limit_Max = 260.0f;//无裁判情况下使用的热量上限。组合调用时，将它传给热量控制算法，用于计算剩余热量空间
     estimator_config.Heat_CD = 30.0f;//每秒减少 30 热量。按每 1 ms 调用一次计算，相当于每次减少 0.03，最低降到 0
+    /* 关键：与开火门控转速保持一致，避免默认 695 rad/s 与你的实际摩擦轮转速不匹配 */
+    estimator_config.Friction_Ready_Omega = SHOOT_FRICTION_READY_OMEGA;
     if (!Heat_Control_No_Referee_Init(&heat_estimator, &estimator_config))
     {
         /* 初始化失败：配置参数不合法，退出初始化函数。 */
         return;
     }
-
 
     Clear_Malfunction_Default_Config(&clear_malfunction_config);
     clear_malfunction_config.Current_High = 4000.0f;
@@ -60,92 +71,265 @@ void App_Launch_System_Init(void)
 
 }
 
+/* ==================== 前台调用接口（在 App_Remote_Control 中调用） ==================== */
+
 /**
- * @brief 根据卡弹状态设置拨弹电机的控制模式和目标
- * @param target_omega 正常供弹目标角速度，单位 rad/s；正常分支传 0 停止拨弹
- * @note 在卡弹状态更新之后、拨弹电机 PID 计算之前调用
+ * @brief 发射机构关闭函数（对应 SC_State == SHOOT_STOP 或整车失能）
+ * @details
+ *   1. 复位卡弹检测与反转解卡状态机，防止下次开火残留解卡动作；
+ *   2. 拨弹盘（M2006）：目标速度与目标力矩清零，速度低于阈值后切零力矩卸力（防堵转持续发热，未停稳前主动刹停防溜弹）；
+ *   3. 左右摩擦轮（M3508）：Target_Omega 置 0（同步通知热量/发射模块 friction_enabled = 0），
+ *      并切到零转矩模式自由滑行停机，避免大反向电流急刹冲击电源母线；
+ *   4. 清空三个电机的 PID 积分与历史状态。
+ */
+void App_Shoot_Stop(void)
+{
+    shoot_fire_requested = 0U;
+    shoot_enable = 0U;
+
+    /* 摩擦轮 Target_Omega 清零并切零力矩滑行，防止高速反冲母线 */
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 0.0f);
+    DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Left, 0.0f);
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_TORQUE);
+    PID_Reset(&Friction_Wheel_Motor_Left.PID_Omega);
+
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, 0.0f);
+    DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Right, 0.0f);
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_TORQUE);
+    PID_Reset(&Friction_Wheel_Motor_Right.PID_Omega);
+
+    // /* 1. 复位卡弹处理状态机 */
+    // if (clear_malfunction.Initialized != 0U)
+    // {
+    //     Clear_Malfunction_Reset(&clear_malfunction);
+    // }
+    //
+    // /* 2. 停止拨弹盘电机（M2006） */
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 0.0f);
+    // DJI_M2006_Set_Target_Torque(&Feeding_Disc_Motor, 0.0f);
+    //
+    // /* 转速还没停稳（> 0.5 rad/s）时先用速度环主动刹停防止多溜出一发弹丸；停稳后切零力矩卸力 */
+    // if ((Feeding_Disc_Motor_Omega > 0.5f) || (Feeding_Disc_Motor_Omega < -0.5f))
+    // {
+    //     DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_OMEGA);
+    // }
+    // else
+    // {
+    //     DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_TORQUE);
+    //     PID_Reset(&Feeding_Disc_Motor.PID_Omega);
+    //     PID_Reset(&Feeding_Disc_Motor.PID_Angle);
+    // }
+    //
+    // /* 3. 关闭左右摩擦轮电机（M3508）
+    //  *    必须先把 Target_Omega 清零：app_launch_system.c 中靠 Target_Omega 判断 friction_enabled；
+    //  *    再切到 Control_Method_TORQUE 输出 0 力矩让摩擦轮自由滑行停转，避免高速反向急刹反冲母线电压。
+    //  *    （注意：不要用 Control_Method_OPENLOOP，你的 dvc_DJI_M3508.c 里 OPENLOOP 分支是空的，不会清零 Out）
+    //  */
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 0.0f);
+    // DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Left, 0.0f);
+    // DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_TORQUE);
+    // PID_Reset(&Friction_Wheel_Motor_Left.PID_Omega);
+    //
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, 0.0f);
+    // DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Right, 0.0f);
+    // DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_TORQUE);
+    // PID_Reset(&Friction_Wheel_Motor_Right.PID_Omega);
+}
+
+/**
+ * @brief 发射机构预热（对应 SHOOT_READY）
+ * @details 开启左右摩擦轮进入速度闭环；关闭供弹请求（不发射）。
+ */
+void App_Shoot_Ready(void)
+{
+    shoot_fire_requested = 0U;
+    shoot_enable = 1U;
+
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
+                               SHOOT_FRICTION_LEFT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
+                               SHOOT_FRICTION_RIGHT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+
+
+    // Shoot_Fire_Requested = 0U;
+    //
+    // /* 1. 开启左右摩擦轮（切回速度闭环并下发相反方向的目标转速） */
+    // DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
+    //                            SHOOT_FRICTION_LEFT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+    //
+    // DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
+    //                            SHOOT_FRICTION_RIGHT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+    //
+    // /* 2. 预热阶段禁止供弹：复位卡弹状态机，拨弹盘刹停后切零力矩卸力 */
+    // if (clear_malfunction.Initialized != 0U)
+    // {
+    //     Clear_Malfunction_Reset(&clear_malfunction);
+    // }
+    //
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 0.0f);
+    // DJI_M2006_Set_Target_Torque(&Feeding_Disc_Motor, 0.0f);
+    //
+    // if ((Feeding_Disc_Motor_Omega > 0.5f) || (Feeding_Disc_Motor_Omega < -0.5f))
+    // {
+    //     DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_OMEGA);
+    // }
+    // else
+    // {
+    //     DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_TORQUE);
+    //     PID_Reset(&Feeding_Disc_Motor.PID_Omega);
+    //     PID_Reset(&Feeding_Disc_Motor.PID_Angle);
+    // }
+}
+
+/**
+ * @brief 发射机构开启/开火（对应 SHOOT_FIRE）
+ * @details 保持左右摩擦轮高速旋转并置位开火请求；
+ *          真正的转速门控、热量限频与卡弹反转由 TIM6 的 App_Launch_System_Callback() 每 1 ms 统一执行。
+ */
+void App_Shoot_Fire(void)
+{
+    shoot_enable = 1U;
+    shoot_fire_requested = 1U;
+
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
+                               SHOOT_FRICTION_LEFT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+
+    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
+    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
+                               SHOOT_FRICTION_RIGHT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
+}
+
+/* ==================== 拨弹盘执行与 1 ms 周期回调（在 TIM6 中调用） ==================== */
+
+/**
+ * @brief 拨弹盘安全停转辅助函数（未停稳前主动刹停防溜弹，停稳后切零力矩卸力防发热）
+ */
+static void App_Feeding_Disc_Stop_Motor(void)
+{
+    DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 0.0f);
+    DJI_M2006_Set_Target_Torque(&Feeding_Disc_Motor, 0.0f);
+
+    if ((Feeding_Disc_Motor_Omega > 0.5f) || (Feeding_Disc_Motor_Omega < -0.5f))
+    {
+        DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_OMEGA);
+    }
+    else
+    {
+        DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_TORQUE);
+        PID_Reset(&Feeding_Disc_Motor.PID_Omega);
+        PID_Reset(&Feeding_Disc_Motor.PID_Angle);
+    }
+}
+
+/**
+ * @brief 根据卡弹状态设置拨弹电机的控制模式和目标（自动适配 SHOOT_FEEDING_DIR 正反转方向）
+ * @param target_omega 非负供弹角速度幅值（rad/s），0 表示停止供弹
  */
 void App_Feeding_Disc_Set_Motor(float target_omega)
 {
     if (Clear_Malfunction_Should_Reverse(&clear_malfunction))
     {
-        /* 卡弹：切换角度控制，退回算法记录的反转目标位置。 */
+        /* 卡弹：切换角度控制，退回算法记录的反转目标位置（乘以方向系数还原为电机编码器角） */
         DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_ANGLE);
-
-        float reverse_target_angle = Clear_Malfunction_Get_Reverse_Target_Angle(&clear_malfunction);
-
+        float reverse_target_angle = SHOOT_FEEDING_DIR * Clear_Malfunction_Get_Reverse_Target_Angle(&clear_malfunction);
         DJI_M2006_Set_Target_Angle(&Feeding_Disc_Motor, reverse_target_angle);
+    }
+    else if (target_omega > 0.000001f)
+    {
+        /* 正常正向供弹：切速度环 */
+        DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_OMEGA);
+        DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, SHOOT_FEEDING_DIR * target_omega);
     }
     else
     {
-        /* 正常或解卡结束：切换速度控制，执行供弹指令。 */
-        DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_OMEGA);
-
-        DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, target_omega);
+        /* 停火或热量受限：先刹停后卸力 */
+        App_Feeding_Disc_Stop_Motor();
     }
 }
 
+/**
+ * @brief 发射系统 1 ms 周期回调（放在 TIM6 中断，位于 M2006 PID 之前）
+ */
 void App_Launch_System_Callback(void)
 {
     float cooling_rate;
 
     if (Heat_Control_Referee_Is_Valid(&heat_control))
     {
-        /* 裁判数据可信且未超时，使用裁判给出的每秒冷却值。 */
         cooling_rate = heat_control.Referee.Heat_CD;
     }
     else
     {
-        /* 无裁判数据、不可信或已超时，使用本地配置的冷却值。 */
         cooling_rate = heat_estimator.Config.Heat_CD;
     }
 
-    /* 左右摩擦轮通常方向相反，因此取绝对值。 */
-    uint8_t friction_enabled =(fabsf(DJI_M3508_Get_Target_Omega(&Friction_Wheel_Motor_Left)) > 0.000001f) &&
-                              (fabsf(DJI_M3508_Get_Target_Omega(&Friction_Wheel_Motor_Right)) > 0.000001f) &&
-                              (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Left) == Motor_Status_Enable) &&
-                              (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Right) == Motor_Status_Enable);
+    /* 1. 摩擦轮命令已开启且两台 M3508 均在线 */
+    uint8_t friction_enabled =
+        (shoot_enable != 0U) &&
+        (fabsf(DJI_M3508_Get_Target_Omega(&Friction_Wheel_Motor_Left))  > 0.000001f) &&
+        (fabsf(DJI_M3508_Get_Target_Omega(&Friction_Wheel_Motor_Right)) > 0.000001f) &&
+        (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Left)     == Motor_Status_Enable) &&
+        (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Right)    == Motor_Status_Enable);
+
+    /* 2. 无论是否开火，每 1 ms 都更新无裁判热量估算（保证停火后热量持续按冷却率下降） */
     Heat_Control_No_Referee_TIM_1ms_Update(&heat_estimator,
                                            Friction_Wheel_Motor_Left_Omega,
                                            Friction_Wheel_Motor_Right_Omega,
                                            Friction_Wheel_Motor_Left_Torque,
                                            Friction_Wheel_Motor_Right_Torque,
-                                           friction_enabled, cooling_rate);
+                                           friction_enabled,
+                                           cooling_rate);
 
-    // /* fire_requested 是供弹请求标志，需要接入你的遥控或按键指令。 */
-    // float requested_frequency = fire_requested ? 3.0f : 0.0f;
+    /* 3. 摩擦轮实际转速是否已达到发弹门槛（防从 SHOOT_STOP 直接切 SHOOT_FIRE 时未起转就推弹卡死） */
+    uint8_t friction_speed_ready =
+        friction_enabled &&
+        (fabsf(Friction_Wheel_Motor_Left_Omega)  >= SHOOT_FRICTION_READY_OMEGA) &&
+        (fabsf(Friction_Wheel_Motor_Right_Omega) >= SHOOT_FRICTION_READY_OMEGA);
 
-    Heat_Control_No_Referee_Get_Estimated_Heat(&heat_estimator);
-    Heat_Control_TIM_1ms_Update(&heat_control, 3.0f,
+    /* 4. 根据遥控开火请求与摩擦轮就绪状态，经热量控制算法算出本周期允许弹频 */
+    float requested_frequency = (shoot_fire_requested && friction_speed_ready) ? SHOOT_REQUEST_FREQ_HZ : 0.0f;
+
+    Heat_Control_TIM_1ms_Update(&heat_control,
+                                requested_frequency,
                                 Heat_Control_No_Referee_Get_Estimated_Heat(&heat_estimator),
-                                heat_estimator.Config.Heat_Limit_Max, heat_estimator.Config.Heat_CD);
+                                heat_estimator.Config.Heat_Limit_Max,
+                                heat_estimator.Config.Heat_CD);
 
     float allowed_frequency = Heat_Control_Get_Allowed_Frequency(&heat_control);
-    //ammo_num_per_round 是拨弹盘每转供弹数，必须大于 0；有额外传动时还要计入传动比
-    float target_omega = allowed_frequency * 6.28318530718f / ammo_num_per_round;
+    float target_omega = allowed_frequency * 6.28318530718f / (float)ammo_num_per_round;
 
-    /* 当前使用：摩擦轮开启且在线、拨弹电机在线、算法初始化成功。 */
-    uint8_t driver_enabled = friction_enabled && (DJI_M2006_Get_CAN_Motor_Status(&Feeding_Disc_Motor) ==
-                             Motor_Status_Enable) && clear_malfunction.Initialized &&
-                             heat_control.Initialized && heat_estimator.Initialized;
-    /* 热量限制之后，是否仍然请求正向供弹。 */
+    /* 5. 卡弹检测与反转解卡状态机（driver_enabled == 0 时内部会自动复位状态机） */
+    uint8_t driver_enabled =
+        friction_speed_ready &&
+        (DJI_M2006_Get_CAN_Motor_Status(&Feeding_Disc_Motor) == Motor_Status_Enable) &&
+        (clear_malfunction.Initialized != 0U) &&
+        (heat_control.Initialized != 0U) &&
+        (heat_estimator.Initialized != 0U);
+
     uint8_t driver_advancing = driver_enabled && (allowed_frequency > 0.000001f);
 
-    Clear_Malfunction_TIM_1ms_Update(&clear_malfunction, Feeding_Disc_Motor_Torque,
-                                     Feeding_Disc_Motor_Angle, driver_advancing, driver_enabled);
+    /* 传入 SHOOT_FEEDING_DIR * Angle，确保无论拨弹盘正反装，卡弹反转都是往回退 */
+    Clear_Malfunction_TIM_1ms_Update(&clear_malfunction,
+                                     Feeding_Disc_Motor_Torque,
+                                     SHOOT_FEEDING_DIR * Feeding_Disc_Motor_Angle,
+                                     driver_advancing,
+                                     driver_enabled);
 
-    /* 再根据更新后的卡弹状态设置电机目标。 */
+    /* 6. 统一下发拨弹盘 M2006 控制指令 */
     if (driver_enabled)
     {
         App_Feeding_Disc_Set_Motor(target_omega);
     }
     else
     {
-        /* 不允许运行时输出零转矩，避免继续执行反转或速度控制。 */
-        DJI_M2006_Set_Control_Method(&Feeding_Disc_Motor, Control_Method_TORQUE);
-        DJI_M2006_Set_Target_Torque(&Feeding_Disc_Motor, 0.0f);
+        App_Feeding_Disc_Stop_Motor();
     }
-
 }
 
 /**

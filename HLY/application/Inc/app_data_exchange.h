@@ -26,6 +26,22 @@ extern "C" {
 #define GIMBAL_TO_CHASSIS_FRAME_SIZE      8U
 #define GIMBAL_TO_CHASSIS_VERSION         1U
 
+/** 状态帧 0x106 解码后的共享状态。 */
+typedef struct
+{
+ uint32_t uptime_ms;      /**< 状态帧携带的底盘 HAL 时钟读数，单位 ms。 */
+ uint8_t version;         /**< 底盘侧协议版本，当前应为 1。 */
+ uint8_t sequence;        /**< 状态帧发送序号，每周期自增，0~255 回绕。 */
+ bool imu_valid;          /**< 底盘原始 IMU（加速度计/陀螺仪）数据有效。 */
+ bool solved_valid;       /**< 底盘结算数据（欧拉角/温度）有效。 */
+} Struct_Chassis_To_Gimbal_Status;
+
+/** 底盘 IMU 与结算数据的共享结构体，由接收回调写入，算法侧经指针使用。 */
+extern Struct_IMU_Data chassis_imu;
+
+/** 状态帧 0x106 的共享状态，由接收回调写入。 */
+extern Struct_Chassis_To_Gimbal_Status chassis_status;
+
 /** @brief 在 MX_FDCAN3_Init() 后调用以启动板间总线，已启动时返回 HAL_OK。 */
 HAL_StatusTypeDef App_Data_Exchange_Init(void);
 
@@ -59,22 +75,6 @@ HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void);
  *   数据帧中的 float 为 IEEE-754 单精度、小端字节序（与 STM32G4 内存序一致）。
  *   单位约定：加速度计 m/s²，陀螺仪 rad/s，欧拉角 rad，温度 ℃。
  */
-
-/** 底盘 IMU 与结算数据的共享结构体，由接收回调写入，算法侧经指针使用。 */
-extern Struct_IMU_Data chassis_imu;
-
-/** 状态帧 0x106 解码后的共享状态。 */
-typedef struct
-{
-    uint32_t uptime_ms;      /**< 状态帧携带的底盘 HAL 时钟读数，单位 ms。 */
-    uint8_t version;         /**< 底盘侧协议版本，当前应为 1。 */
-    uint8_t sequence;        /**< 状态帧发送序号，每周期自增，0~255 回绕。 */
-    bool imu_valid;          /**< 底盘原始 IMU（加速度计/陀螺仪）数据有效。 */
-    bool solved_valid;       /**< 底盘结算数据（欧拉角/温度）有效。 */
-} Struct_Chassis_To_Gimbal_Status;
-
-/** 状态帧 0x106 的共享状态，由接收回调写入。 */
-extern Struct_Chassis_To_Gimbal_Status chassis_status;
 
 /**
  * @brief FDCAN3 接收回调：解析底盘回传的 IMU 与结算数据。

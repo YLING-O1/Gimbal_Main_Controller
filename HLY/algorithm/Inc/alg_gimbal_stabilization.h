@@ -66,8 +66,8 @@ typedef struct
  */
 typedef struct
 {
-    float rc_rx;   // 遥控器右摇杆 X 通道值
-    float rc_ry;   // 遥控器右摇杆 Y 通道值
+    float rc_rx;   // 遥控器左摇杆 X 通道值
+    float rc_ry;   // 遥控器左摇杆 Y 通道值
     float mouse_x; // 鼠标 X 通道值
     float mouse_y; // 鼠标 Y 通道值
 } Struct_Gimbal_RC_Input;

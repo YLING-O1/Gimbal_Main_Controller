@@ -38,6 +38,23 @@ float Gimbal_Pitch_Motor_Torque = 0.0f;
 float Gimbal_Pitch_Motor_Omega = 0.0f;
 float Gimbal_Pitch_Motor_Angle = 0.0f;
 
+float Gimbal_Clamp_Current(float value, float abs_max)
+{
+    if (!isfinite(value))
+    {
+        return 0.0f;
+    }
+    if (value > abs_max)
+    {
+        return abs_max;
+    }
+    if (value < -abs_max)
+    {
+        return -abs_max;
+    }
+    return value;
+}
+
 void App_Gimbal_Motor_Init(void)
 {
     CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);

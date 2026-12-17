@@ -9,6 +9,7 @@
  */
 
 #include "app_data_exchange.h"
+#include "app_IMU.h"
 #include "drv_can.h"
 #include "dvc_CRSF.h"
 #include <string.h>

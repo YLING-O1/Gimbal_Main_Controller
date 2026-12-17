@@ -1,8 +1,12 @@
 /* USER CODE BEGIN Header */
 /**
   ******************************************************************************
-  * @file           : main.c
-  * @brief          : Main program body
+  * @file main.c
+  * @brief 主控固件入口、外设初始化和前台任务调度。
+  * @author YLING
+  * @date 2026/12/14
+  *
+  * 初始化各外设后启动串口接收，在主循环中轮询并解析接收数据。
   ******************************************************************************
   * @attention
   *
@@ -33,7 +37,9 @@
 
 #include "app_gimbal.h"
 #include "app_IMU.h"
+#include "app_launch_system.h"
 #include "app_motor.h"
+#include "app_remote_control.h"
 #include "drv_wdg.h"
 #include "dvc_CRSF.h"
 
@@ -58,28 +64,6 @@
 
 /* USER CODE BEGIN PV */
 
-// static bool imu_ready = false;     /* BMI088 是否初始化成功 */
-// static bool heater_running = 0;
-// static uint32_t last_read_ms = 0U; /* 上次读取时间，单位 ms */
-// static volatile Enum_BMI088_Status imu_read_status = BMI088_NOT_INITIALIZED;
-// float a1 = 0.0f;
-// float a2 = 0.0f;
-// float a3 = 0.0f;
-// float a4 = 0.0f;
-// float a5 = 0.0f;
-// float a6 = 0.0f;
-// float a7 = 0.0f;
-
-float ch1 = 0.0f;
-float ch2 = 0.0f;
-float ch3 = 0.0f;
-float ch4 = 0.0f;
-uint16_t ch5 = 0.0f;
-uint16_t ch6 = 0.0f;
-uint16_t ch7 = 0.0f;
-uint16_t ch8 = 0.0f;
-
-
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -93,11 +77,10 @@ void SystemClock_Config(void);
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-  if (htim->Instance == TIM6)
+  if (htim->Instance == TIM6)          /* 1 ms：发射算法 + 高频 PID 闭环 CAN 指令下发 */
   {
-    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
-    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
-    DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
+    /* 先由发射系统更新热量、卡弹和拨弹盘目标，再算三个发射电机 PID 并发送 0x1FF */
+    App_Launch_System_Callback();
 
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
     DJI_M3508_TIM_PID_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
@@ -105,11 +88,46 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
     FDCAN_TIM_PeriodElapsedCallback();
 
+    if ((SA_State == Robot_Disable) || CRSF_IsFailsafe())
+    {
+      RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
+      RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
+    }
+    else if (SD_State == GIMBAL_STABILIZATION)
+    {
+      App_Gimbal_Stabilization(&rc_input, 0.001f);
+    }
+    else if (SD_State == GIMBAL_MANUAL)
+    {
+      RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
+      RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+    }
+  }
+  else if (htim->Instance == TIM3)     /* 100 ms：全部电机的在线/掉线检测 */
+  {
+    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Left);
+    DJI_M3508_TIM_Alive_PeriodElapsedCallback(&Friction_Wheel_Motor_Right);
+    DJI_M2006_TIM_Alive_PeriodElapsedCallback(&Feeding_Disc_Motor);
+
     RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
     RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
-
-    RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
-    RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+  }
+  else if (htim->Instance == TIM4)     /* 1 s：低频自恢复 / 心跳任务 */
+  {
+    /* 例如：RS05 重新上电后自动恢复电流模式与使能（仅在遥控开启时） */
+    if ((SA_State == Robot_Enable) && !CRSF_IsFailsafe())
+    {
+      if (Gimbal_Yaw_Motor.Flag == Gimbal_Yaw_Motor.Pre_Flag)
+      {
+        Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
+        Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
+      }
+      if (Gimbal_Pitch_Motor.Flag == Gimbal_Pitch_Motor.Pre_Flag)
+      {
+        Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
+        Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
+      }
+    }
   }
 }
 
@@ -157,16 +175,19 @@ int main(void)
   MX_USB_Device_Init();
   MX_TIM6_Init();
   MX_IWDG_Init();
+  MX_TIM3_Init();
+  MX_TIM4_Init();
   /* USER CODE BEGIN 2 */
 
-  CRSF_Init(&huart2);
+  crsf_init_status = CRSF_Init(&huart2);
 
   App_Gimbal_Motor_Init();
+  App_Launch_System_Init();
+  App_Gimbal_Init();
+  
+  HAL_TIM_Base_Start_IT(&htim3);
+  HAL_TIM_Base_Start_IT(&htim4);
   HAL_TIM_Base_Start_IT(&htim6);
-
-  // imu_ready = App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);  /* 目标温度 40 ℃，内部已初始化 BMI088 */
-  // heater_running = imu_ready;
-  // last_read_ms = HAL_GetTick();
 
   /* USER CODE END 2 */
 
@@ -177,54 +198,36 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    CRSF_Process();
-
-    if (CRSF_IsFailsafe())
-    {
-      /* 失控处理 */
-    } else {
-      ch1 = (float)CRSF_GetUs(0);
-      ch2 = (float)CRSF_GetUs(1);
-      ch3 = (float)CRSF_GetUs(2);
-      ch4 = (float)CRSF_GetUs(3);
-      ch5 = CRSF_GetUs(4);
-      ch6 = CRSF_GetUs(5);
-      ch7 = CRSF_GetUs(6);
-      ch8 = CRSF_GetUs(7);
-    }
-
-    App_Gimbal_Motor_Run(0.0f, 0.0f,
-                         14.0f, 10.0f,
-                         0.0f, 2.0f);
-
-    // /* 维护恒温,温控故障时停止加热,但仍可继续读取传感器 */
-    // if (heater_running && !App_IMU_Update())
+    // if (crsf_init_status == HAL_OK)
     // {
-    //     App_IMU_Stop();
-    //     heater_running = false;
+    //   CRSF_Process();
+    // }
+    // else
+    // {
+    //   /* 首次启动失败时每轮只重试一次，继续执行其余前台任务。 */
+    //   crsf_init_status = CRSF_Init(&huart2);
     // }
     //
-    // /* 每 10 ms 读取一次全部七个值 */
-    // uint32_t now_ms = HAL_GetTick();
-    //
-    // if (imu_ready && (uint32_t)(now_ms - last_read_ms) >= 10U)
+    // if (CRSF_IsFailsafe())
     // {
-    //     last_read_ms = now_ms;
-    //     imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
-    // }
-    //
-    // if (imu_read_status == BMI088_OK)
-    // {
-    //     BMI088_Read_Timed(&Gimbal_BMI088_Data, 10U);
-    //     a1 = Gimbal_BMI088_Data.gyro_x_rad_s;
-    //     a2 = Gimbal_BMI088_Data.gyro_y_rad_s;
-    //     a3 = Gimbal_BMI088_Data.gyro_z_rad_s;
-    //     a4 = Gimbal_BMI088_Data.accel_x_m_s2;
-    //     a5 = Gimbal_BMI088_Data.accel_y_m_s2;
-    //     a6 = Gimbal_BMI088_Data.accel_z_m_s2;
-    //     a7 = Gimbal_BMI088_Data.temperature_c;
+    //   /* 失控处理 */
+    // } else {
+    //   ch1 = (float)CRSF_GetUs(0);
+    //   ch2 = (float)CRSF_GetUs(1);
+    //   ch3 = (float)CRSF_GetUs(2);
+    //   ch4 = (float)CRSF_GetUs(3);
+    //   ch5 = CRSF_GetUs(4);
+    //   ch6 = CRSF_GetUs(5);
+    //   ch7 = CRSF_GetUs(6);
+    //   ch8 = CRSF_GetUs(7);
     // }
 
+    // App_Gimbal_Motor_Run(0.0f, 0.0f,
+    //                      14.0f, 10.0f,
+    //                      0.0f, 2.0f);
+
+    App_IMU_Data_Processing();
+    App_Remote_Control();
     IWDG_Independent_Feed();
 
   }

@@ -2,9 +2,9 @@
  * @file dvc_CRSF.h
  * @brief ELRS 接收机（CRSF 协议）驱动接口。
  * @author YLING
- * @date 2026/12/13
+ * @date 2026/12/14
  *
- * 基于 STM32G474 HAL 的 USART + DMA 循环接收模式，在主循环轮询解析 CRSF 数据帧。
+ * 在主循环通过 drv_uart 轮询循环 DMA 缓冲区，按接收顺序解析 CRSF 数据帧。
  * 支持 16 通道 RC 遥控数据（0x16）与链路状态（0x14）解析、CRC8 校验、失控检测及串口错误自动恢复。
  * 使用前需在 CubeMX 中将对应串口配置为 420000 8N1、关闭 Overrun、开启 Circular 模式 RX DMA。
  */
@@ -75,7 +75,7 @@ extern crsf_state_t crsf;
  * @brief 初始化 CRSF 驱动并启动指定串口的 DMA 循环接收。
  *
  * @param[in] huart 已完成外设与 Circular 模式 RX DMA 初始化的 UART 句柄指针。
- * @return 初始化并启动接收成功返回 HAL_OK；句柄或 RX DMA 未配置返回 HAL_ERROR。
+ * @return 成功返回 HAL_OK，重复绑定返回 HAL_BUSY，配置无效或启动失败返回对应 HAL 错误。
  * @note 必须在对应的 MX_DMA_Init() 与 MX_USARTx_UART_Init() 之后调用。
  */
 HAL_StatusTypeDef CRSF_Init(UART_HandleTypeDef *huart);
@@ -83,8 +83,8 @@ HAL_StatusTypeDef CRSF_Init(UART_HandleTypeDef *huart);
 /**
  * @brief 轮询 DMA 环形缓冲区并解析新到达的 CRSF 字节流。
  *
- * @note 需在主循环中频繁调用（建议间隔不超过 10 ms），避免 512 字节缓冲溢出丢帧。
- *       若检测到串口因噪声/帧错误退出接收状态，本函数会自动中止并重启 DMA 接收。
+ * @note 初始化成功后在主循环中频繁调用，须在 DMA 覆盖未读字节前处理数据。
+ *       接收中止后由驱动尝试重启，丢弃未完成的帧以重新同步。
  */
 void CRSF_Process(void);
 
