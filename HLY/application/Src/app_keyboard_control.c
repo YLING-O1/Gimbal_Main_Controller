@@ -11,7 +11,6 @@
 #include "app_keyboard_control.h"
 #include "app_control_logic.h"
 
-
 /**
  * @brief 系统状态初始化，配置默认状态
  *

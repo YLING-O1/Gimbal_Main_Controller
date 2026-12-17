@@ -90,17 +90,44 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
     if ((SA_State == Robot_Disable) || CRSF_IsFailsafe())
     {
+      Gimbal_Yaw_Motor.recover_tick_ms   = 0U;
+      Gimbal_Pitch_Motor.recover_tick_ms = 0U;
+      PID_Reset(&Gimbal_Yaw_Motor.PID_Omega);
+      PID_Reset(&Gimbal_Pitch_Motor.PID_Angle);
+      PID_Reset(&Gimbal_Pitch_Motor.PID_Omega);
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
     }
-    else if (SD_State == GIMBAL_STABILIZATION)
+    else
     {
-      App_Gimbal_Stabilization(&rc_input, 0.001f);
-    }
-    else if (SD_State == GIMBAL_MANUAL)
-    {
-      RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
-      RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+      uint8_t yaw_ready   = RobStride_RS05_TIM_Ensure_Ready(&hfdcan2, &Gimbal_Yaw_Motor);
+      uint8_t pitch_ready = RobStride_RS05_TIM_Ensure_Ready(&hfdcan2, &Gimbal_Pitch_Motor);
+
+      if (SD_State == GIMBAL_STABILIZATION)
+      {
+        if (yaw_ready && pitch_ready)
+        {
+          App_Gimbal_Stabilization(&rc_input, 0.001f);
+        }
+        else
+        {
+          /* 未就绪轴本拍已由 Ensure_Ready 发恢复帧，这里只给已就绪的那一轴发 0 A */
+          if (yaw_ready)   RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
+          if (pitch_ready) RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
+          Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+        }
+      }
+      else if (SD_State == GIMBAL_MANUAL)
+      {
+        if (yaw_ready)
+        {
+          RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
+        }
+        if (pitch_ready)
+        {
+          RobStride_RS05_TIM_PID_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
+        }
+      }
     }
   }
   else if (htim->Instance == TIM3)     /* 100 ms：全部电机的在线/掉线检测 */
@@ -112,22 +139,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Yaw_Motor);
     RobStride_RS05_TIM_Alive_PeriodElapsedCallback(&hfdcan2, &Gimbal_Pitch_Motor);
   }
-  else if (htim->Instance == TIM4)     /* 1 s：低频自恢复 / 心跳任务 */
+  else if (htim->Instance == TIM4)     /* 1 s */
   {
-    /* 例如：RS05 重新上电后自动恢复电流模式与使能（仅在遥控开启时） */
-    if ((SA_State == Robot_Enable) && !CRSF_IsFailsafe())
-    {
-      if (Gimbal_Yaw_Motor.Flag == Gimbal_Yaw_Motor.Pre_Flag)
-      {
-        Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
-        Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
-      }
-      if (Gimbal_Pitch_Motor.Flag == Gimbal_Pitch_Motor.Pre_Flag)
-      {
-        Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
-        Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
-      }
-    }
+
   }
 }
 

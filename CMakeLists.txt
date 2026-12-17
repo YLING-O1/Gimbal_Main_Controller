@@ -76,6 +76,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         HLY/algorithm/Src/alg_PID.c
         HLY/algorithm/Src/alg_queue.c
         HLY/algorithm/Src/alg_rotation_matrix.c
+        HLY/algorithm/Src/alg_slope_constrained_planner.c
         HLY/algorithm/Src/alg_timer.c
         HLY/application/Src/app_control_logic.c
         HLY/application/Src/app_gimbal.c

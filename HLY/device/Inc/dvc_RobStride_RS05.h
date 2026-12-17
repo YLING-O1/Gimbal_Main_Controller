@@ -14,6 +14,9 @@
 #define BIT15_BIT8(x)  (((uint32_t)(x) & 0xFF00) >> 8)
 #define BIT7_BIT0(x)   ((uint32_t)(x) & 0xFF)
 
+#define RS05_ID_MODE_STATE(x) (((uint32_t)(x) >> 22) & 0x03U) /* 0:Reset 1:Cali 2:Motor(已使能) */
+#define RS05_ID_FAULT_BITS(x) (((uint32_t)(x) >> 16) & 0x3FU) /* 故障码 */
+
 typedef enum
 {
     Private_Protocol = 0,
@@ -59,6 +62,7 @@ typedef struct
     //是否已收到第一帧编码器反馈
     uint8_t Encoder_Initialized;
 
+    Enum_Motor_Status Motor_Status;
     float    Now_Angle;
     float    Now_Omega;
     float    Now_Torque;
@@ -68,6 +72,10 @@ typedef struct
     float    Target_Omega;
     float    Target_Torque;
     float    Out;
+
+    volatile uint8_t  mode_state;            /* 反馈帧 Bit23..22，2 表示已使能运行 */
+    volatile uint8_t  fault_bits;            /* 反馈帧 Bit21..16，故障位 */
+    uint16_t recover_tick_ms;                /* TIM6 内部恢复状态机计数（ms） */
 
     uint8_t  run_mode;       /**< 0x7005 RW 运行模式，0 运控，1 位置(PP)，2 速度，3 电流，5 位置(CSP) */
     float    iq_ref;         /**< 0x7006 RW 电流模式 Iq 指令，-16～16 A */
@@ -147,8 +155,9 @@ void RobStride_RS05_Set_Target_Omega(Struct_RobStride_Motor_RS05 *motor, float t
 void RobStride_RS05_Set_Target_Torque(Struct_RobStride_Motor_RS05 *motor, float target_torque);
 void RobStride_RS05_Set_Out(Struct_RobStride_Motor_RS05 *motor, float out);
 
-void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint8_t *Rx_Data);
+void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint32_t can_id, uint8_t *Rx_Data);
 void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
 void RobStride_RS05_TIM_PID_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
+uint8_t RobStride_RS05_TIM_Ensure_Ready(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
 
 #endif //GIMBAL_MAIN_CONTROLLER_DVC_ROBSTRIDE_RS05_H

@@ -78,69 +78,53 @@ void App_Remote_Control(void)
         ch7 = CRSF_GetUs(6);
         ch8 = CRSF_GetUs(7);
 
-    /* 2. 开关解析（建议改成范围判断如 <1250 / 1250~1750 / >1750） */
-    switch (ch5)
+    /* 2. 开关解析（区间判断，避免脉宽 ±1~5 us 抖动漏判） */
+    /* SA（两段，ch5）：只有明确拨到上档才使能，其余一律失能更安全 */
+    if (ch5 < 1250U)
     {
-    case 1000:
-        //SA为上：开启遥控
         SA_State = Robot_Enable;
-        break;
-    case 2000:
-        //SA为下：关闭遥控
+    }
+    else
+    {
         SA_State = Robot_Disable;
-        break;
-    default:
-        break;
     }
 
-    switch (ch6)
+    /* SB（三段，ch6）：上锁死 / 中跟随 / 下小陀螺 */
+    if (ch6 < 1250U)
     {
-    case 1000:
-        //SB为上：底盘锁死
         SB_State = CHASSIS_LOCK;
-        break;
-    case 1503:
-        //SB为中：底盘跟随
+    }
+    else if (ch6 <= 1750U)
+    {
         SB_State = CHASSIS_FOLLOW;
-        break;
-    case 2000:
-        //SB为下：小陀螺
+    }
+    else
+    {
         SB_State = CHASSIS_SPIN;
-        break;
-    default:
-        break;
     }
 
-    switch (ch7)
+    /* SC（三段，ch7）：上关闭 / 中预热 / 下开火 */
+    if (ch7 < 1250U)
     {
-    case 1000:
-        //SC为上：发射机构关闭
         SC_State = SHOOT_STOP;
-        break;
-    case 1053:
-        //SC为中：发射机构预热
+    }
+    else if (ch7 <= 1750U)
+    {
         SC_State = SHOOT_READY;
-        break;
-    case 2000:
-        //SC为下：发射机构开启
+    }
+    else
+    {
         SC_State = SHOOT_FIRE;
-        break;
-    default:
-        break;
     }
 
-    switch (ch8)
+    /* SD（两段，ch8）：上自稳 / 下手动 */
+    if (ch8 < 1250U)
     {
-    case 1000:
-        //SD为上：开启遥控
         SD_State = GIMBAL_STABILIZATION;
-        break;
-    case 2000:
-        //SD为下：关闭遥控
+    }
+    else if (ch8 > 1750U)
+    {
         SD_State = GIMBAL_MANUAL;
-        break;
-    default:
-        break;
     }
 
     /* 3. 总使能开关为关：统一安全停机 */
@@ -190,19 +174,22 @@ void App_Remote_Control(void)
     }
 
     /* 4.3 底盘控制（SB 开关，如需要把 ch1~ch8 发给底盘，在这里调用 App_Data_Exchange_Send_Remote()） */
-    switch (SB_State)
+    if (CRSF_HasNewData())
     {
-    case CHASSIS_LOCK:
-        App_Data_Exchange_Send_Remote();
-        break;
-    case CHASSIS_FOLLOW:
-        App_Data_Exchange_Send_Remote();
-        break;
-    case CHASSIS_SPIN:
-        App_Data_Exchange_Send_Remote();
-        break;
-    default:
-        break;
+        switch (SB_State)
+        {
+        case CHASSIS_LOCK:
+            App_Data_Exchange_Send_Remote();
+            break;
+        case CHASSIS_FOLLOW:
+            App_Data_Exchange_Send_Remote();
+            break;
+        case CHASSIS_SPIN:
+            App_Data_Exchange_Send_Remote();
+            break;
+        default:
+            break;
+        }
     }
 }
 

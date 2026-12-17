@@ -23,8 +23,9 @@ extern "C" {
 /* 摩擦轮与供弹参数（按实车弹速和安装方向标定） */
 #define SHOOT_FRICTION_LEFT_DIR       ( 1.0f)   /* 左摩擦轮正向出弹方向（+1 或 -1） */
 #define SHOOT_FRICTION_RIGHT_DIR      (-1.0f)   /* 右摩擦轮正向出弹方向（通常与左侧相反） */
-#define SHOOT_FRICTION_TARGET_OMEGA   720.0f    /* 摩擦轮目标角速度（rad/s，无减速箱；约 6875 RPM） */
-#define SHOOT_FRICTION_READY_OMEGA    620.0f    /* 允许供弹和发弹检测的摩擦轮最低转速（rad/s） */
+#define SHOOT_FRICTION_TARGET_OMEGA   550.0f    /* 摩擦轮目标角速度（rad/s，无减速箱） */
+#define SHOOT_FRICTION_READY_OMEGA    (SHOOT_FRICTION_TARGET_OMEGA * 0.85f)  /* 允许供弹和发弹检测的摩擦轮最低转速 */
+#define SHOOT_FRICTION_SLOPE_STEP     0.5f      /* 斜坡单拍增量（rad/s / ms，0.5 对应 500 rad/s²，0->450 约 0.9 s） */
 
 #define SHOOT_FEEDING_DIR             ( 1.0f)   /* 拨弹盘正向供弹方向（+1 或 -1） */
 #define SHOOT_REQUEST_FREQ_HZ         5.0f      /* 开火时请求的期望弹频（发/秒），会被热量算法自动限频 */

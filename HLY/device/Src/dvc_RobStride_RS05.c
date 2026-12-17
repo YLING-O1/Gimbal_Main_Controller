@@ -99,6 +99,7 @@ void RobStride_RS05_Init(
     motor->Rx_Temperature = 0;
     motor->Pre_Encoder = 0;
     motor->Encoder_Initialized = 0U;
+    motor->Motor_Status = Motor_Status_Disable;
     motor->Now_Angle = 0.0f;
     motor->Now_Omega = 0.0f;
     motor->Now_Torque = 0.0f;
@@ -107,6 +108,9 @@ void RobStride_RS05_Init(
     motor->Target_Omega = 0.0f;
     motor->Target_Torque = 0.0f;
     motor->Out = 0.0f;
+    motor->mode_state = 0U;
+    motor->fault_bits = 0U;
+    motor->recover_tick_ms = 0U;
 }
 
 void RobStride_RS05_Output(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor, float value)
@@ -184,9 +188,14 @@ void RobStride_RS05_Set_Out(Struct_RobStride_Motor_RS05 *motor, float out)
     motor->Out = out;
 }
 
-void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint8_t *Rx_Data)
+void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint32_t can_id, uint8_t *Rx_Data)
 {
     motor->Flag++;
+
+    motor->Motor_Status = Motor_Status_Enable;
+    motor->mode_state = (uint8_t)RS05_ID_MODE_STATE(can_id);
+    motor->fault_bits = (uint8_t)RS05_ID_FAULT_BITS(can_id);
+
     motor->Pre_Encoder = motor->Rx_Encoder;
 
     motor -> Rx_Encoder = (Rx_Data[0] << 8) | Rx_Data[1];
@@ -208,13 +217,22 @@ void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint8
 
 void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor)
 {
+    (void)hfdcan;
+
     //判断该时间段内是否接收过电机数据
     if (motor->Flag == motor->Pre_Flag)
     {
         //电机断开连接
+        motor->Motor_Status = Motor_Status_Disable;
         Private_RobStride_RS05_Disable(hfdcan, motor);
+        motor->mode_state = 0U;
         PID_Set_I_Error(&motor->PID_Angle, 0.0f);
         PID_Set_I_Error(&motor->PID_Omega, 0.0f);
+    }
+    else
+    {
+        //电机保持连接
+        motor->Motor_Status = Motor_Status_Enable;
     }
     motor->Pre_Flag = motor->Flag;
 }
@@ -270,4 +288,43 @@ void RobStride_RS05_TIM_PID_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, S
         }
         break;
     }
+}
+
+uint8_t RobStride_RS05_TIM_Ensure_Ready(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor)
+{
+    if (motor == NULL)
+    {
+        return 0U;
+    }
+
+    /* 在线且模式位为 2（Motor 运行态）才算真正使能就绪 */
+    if ((motor->Motor_Status == Motor_Status_Enable) && (motor->mode_state == 2U))
+    {
+        motor->recover_tick_ms = 0U;
+        return 1U;
+    }
+
+    PID_Reset(&motor->PID_Angle);
+    PID_Reset(&motor->PID_Omega);
+
+    if (motor->recover_tick_ms == 0U)
+    {
+        Private_RobStride_RS05_Set_Mode(hfdcan, motor, 0x7005, 0x3);
+    }
+    else if (motor->recover_tick_ms == 5U)
+    {
+        Private_RobStride_RS05_Enable(hfdcan, motor);
+    }
+    else if ((motor->recover_tick_ms % 10U) == 0U)
+    {
+        /* 每 10 ms 发一次 0 A 诱导回帧，刷新 Motor_Status 和 mode_state */
+        RobStride_RS05_Output(hfdcan, motor, 0.0f);
+    }
+
+    motor->recover_tick_ms++;
+    if (motor->recover_tick_ms >= 200U)
+    {
+        motor->recover_tick_ms = 0U; /* 200 ms 后重试下一轮 Set_Mode -> Enable */
+    }
+    return 0U;
 }

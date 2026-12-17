@@ -38,6 +38,18 @@ float Gimbal_Pitch_Motor_Torque = 0.0f;
 float Gimbal_Pitch_Motor_Omega = 0.0f;
 float Gimbal_Pitch_Motor_Angle = 0.0f;
 
+static void RS05_Init_Wait_TxSlot(FDCAN_HandleTypeDef *hfdcan)
+{
+    uint32_t start = HAL_GetTick();
+    while (HAL_FDCAN_GetTxFifoFreeLevel(hfdcan) == 0U)
+    {
+        if ((HAL_GetTick() - start) >= 5U)
+        {
+            break;
+        }
+    }
+}
+
 float Gimbal_Clamp_Current(float value, float abs_max)
 {
     if (!isfinite(value))
@@ -64,11 +76,11 @@ void App_Gimbal_Motor_Init(void)
                    1.0f, 10.0f);
     DJI_M3508_Init(&hfdcan2, &Friction_Wheel_Motor_Right, RM_Motor_ID_0x206, Control_Method_OMEGA,
                    1.0f, 10.0f);
-    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 100.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
-             5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
+    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 100.0f, 0.0f, 0.0f, 0.0f, 2000.0f,
+             10000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
-    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 100.0f, 0.001f, 0.0f, 0.0f, 2000.0f,
-             5000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
+    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 100.0f, 0.0f, 0.0f, 0.0f, 2000.0f,
+             10000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
     //拨弹盘电机
@@ -83,34 +95,42 @@ void App_Gimbal_Motor_Init(void)
 
     //云台Yaw轴电机和Pitch轴电机
     RobStride_RS05_Init(&hfdcan2, &Gimbal_Yaw_Motor, 0xFD, 0x0B);
-    PID_Init(&Gimbal_Yaw_Motor.PID_Omega, 1.0f, 0.0f, 0.0f, 0.0f,
-             0.5f, 10.0f,                                                    // 积分输出限幅、总输出限幅：A
-             0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
+    PID_Init(&Gimbal_Yaw_Motor.PID_Omega, 2.5f, 8.0f, 0.0f, 0.0f,
+             2.0f, 10.0f,                                                    // 积分输出限幅、总输出限幅：A
+             0.001f, 0.0f,                                                        // 计算周期：s；速度死区：rad/s
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     PID_Init(&Gimbal_Yaw_Motor.PID_Angle, 1.0f, 0.0f, 0.0f, 0.0f,
-             0.1f, 4.0f,                                                    // 积分输出限幅、总输出限幅：rad/s
-             0.001f, 0.0f,                                                       // 计算周期：s；角度死区：rad
+             0.1f, 4.0f,                                                     // 积分输出限幅、总输出限幅：rad/s
+             0.001f, 0.0f,                                                        // 计算周期：s；角度死区：rad
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Yaw_Motor, Control_Method_OMEGA);
+    RS05_Init_Wait_TxSlot(&hfdcan2);
     Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Yaw_Motor, 0x7005, 0x3);
+    HAL_Delay(2);
+    RS05_Init_Wait_TxSlot(&hfdcan2);
     Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Yaw_Motor);
+    HAL_Delay(2);
 
     RobStride_RS05_Init(&hfdcan2, &Gimbal_Pitch_Motor, 0xFD, 0x0C);
-    PID_Init(&Gimbal_Pitch_Motor.PID_Omega, 0.0f, 0.0f, 0.0f, 0.0f,
-             0.5f, 2.0f,                                                    // 积分输出限幅、总输出限幅：A
-             0.001f, 0.0f,                                                       // 计算周期：s；速度死区：rad/s
+    PID_Init(&Gimbal_Pitch_Motor.PID_Omega, 1.0f, 0.0f, 0.0f, 0.0f,
+             0.5f, 2.0f,                                                     // 积分输出限幅、总输出限幅：A
+             0.001f, 0.0f,                                                        // 计算周期：s；速度死区：rad/s
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
-    PID_Init(&Gimbal_Pitch_Motor.PID_Angle, 0.0f, 0.0f, 0.0f, 0.0f,
-             0.1f, 1.0f,                                                    // 积分输出限幅、总输出限幅：rad/s
-             0.001f, 0.0f,                                                       // 计算周期：s；角度死区：rad
+    PID_Init(&Gimbal_Pitch_Motor.PID_Angle, 1.0f, 0.0f, 0.0f, 0.0f,
+             0.1f, 1.0f,                                                     // 积分输出限幅、总输出限幅：rad/s
+             0.001f, 0.0f,                                                        // 计算周期：s；角度死区：rad
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f, // 关闭变速积分、积分分离
              PID_D_First_Enable);
     RobStride_RS05_Set_Control_Method(&Gimbal_Pitch_Motor, Control_Method_ANGLE);
+    RS05_Init_Wait_TxSlot(&hfdcan2);
     Private_RobStride_RS05_Set_Mode(&hfdcan2, &Gimbal_Pitch_Motor, 0x7005, 0x3);
+    HAL_Delay(2);
+    RS05_Init_Wait_TxSlot(&hfdcan2);
     Private_RobStride_RS05_Enable(&hfdcan2, &Gimbal_Pitch_Motor);
+    HAL_Delay(2);
 }
 
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
@@ -131,19 +151,18 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
         switch (BIT15_BIT8(id))
         {
         case 0x0B:
-            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Yaw_Motor, Rx_Buffer->Rx_Data);
+            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Yaw_Motor, id, Rx_Buffer->Rx_Data);
             Gimbal_Yaw_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Yaw_Motor);
             Gimbal_Yaw_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Yaw_Motor);
             Gimbal_Yaw_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Yaw_Motor);
             break;
         case 0x0C:
-            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Pitch_Motor, Rx_Buffer->Rx_Data);
+            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Pitch_Motor, id, Rx_Buffer->Rx_Data);
             Gimbal_Pitch_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Pitch_Motor);
             Gimbal_Pitch_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Pitch_Motor);
             Gimbal_Pitch_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Pitch_Motor);
             break;
         default:
-
             break;
         }
     }

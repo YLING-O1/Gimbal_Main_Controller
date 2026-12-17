@@ -9,15 +9,15 @@
  */
 
 #include "app_launch_system.h"
+#include "app_gimbal.h"
 #include "app_motor.h"
 #include "alg_heat_control.h"
 #include "alg_heat_control_no_referee_system.h"
 #include "alg_PID.h"
+#include "alg_slope_constrained_planner.h"
 #include "stm32g4xx_hal.h"
 #include <math.h>
 #include <stddef.h>
-
-#include "app_gimbal.h"
 
 Struct_Clear_Malfunction_Config clear_malfunction_config = {0};
 Struct_Clear_Malfunction clear_malfunction = {0};
@@ -27,6 +27,9 @@ Struct_Heat_Control_No_Referee heat_estimator = {0};
 Struct_Heat_Control_Config heat_config = {0};
 Struct_Heat_Control_No_Referee_Config estimator_config = {0};
 
+/* 左右摩擦轮共用同一个斜坡幅值规划器，保证双轮同步起转 */
+static Struct_Slope friction_wheel_slope = {0};
+
 /* 前台（App_Remote_Control）写、TIM6（App_Launch_System_Callback）读的单向控制标志 */
 static volatile uint8_t shoot_enable = 0U;          /* 0: 发射关闭；1: 预热或开火 */
 static volatile uint8_t shoot_fire_requested = 0U;  /* 0: 停火；1: 请求供弹开火 */
@@ -35,6 +38,11 @@ void App_Launch_System_Init(void)
 {
     shoot_enable = 0U;
     shoot_fire_requested = 0U;
+
+    Init_Slope(&friction_wheel_slope,
+               SHOOT_FRICTION_SLOPE_STEP,
+               SHOOT_FRICTION_SLOPE_STEP,
+               Slope_First_TARGET);
 
     Heat_Control_Default_Config(&heat_config);
     heat_config.Ammo_Heat = 10.0f;//热量控制用它计算可持续弹频，例如冷却为 30/秒 时，平衡弹频为 30÷10=3 发/秒
@@ -87,17 +95,6 @@ void App_Shoot_Stop(void)
     shoot_fire_requested = 0U;
     shoot_enable = 0U;
 
-    /* 摩擦轮 Target_Omega 清零并切零力矩滑行，防止高速反冲母线 */
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 0.0f);
-    DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Left, 0.0f);
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_TORQUE);
-    PID_Reset(&Friction_Wheel_Motor_Left.PID_Omega);
-
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, 0.0f);
-    DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Right, 0.0f);
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_TORQUE);
-    PID_Reset(&Friction_Wheel_Motor_Right.PID_Omega);
-
     // /* 1. 复位卡弹处理状态机 */
     // if (clear_malfunction.Initialized != 0U)
     // {
@@ -145,15 +142,6 @@ void App_Shoot_Ready(void)
     shoot_fire_requested = 0U;
     shoot_enable = 1U;
 
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
-                               SHOOT_FRICTION_LEFT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
-
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
-                               SHOOT_FRICTION_RIGHT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
-
-
     // Shoot_Fire_Requested = 0U;
     //
     // /* 1. 开启左右摩擦轮（切回速度闭环并下发相反方向的目标转速） */
@@ -195,14 +183,6 @@ void App_Shoot_Fire(void)
 {
     shoot_enable = 1U;
     shoot_fire_requested = 1U;
-
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
-                               SHOOT_FRICTION_LEFT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
-
-    DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
-                               SHOOT_FRICTION_RIGHT_DIR * SHOOT_FRICTION_TARGET_OMEGA);
 }
 
 /* ==================== 拨弹盘执行与 1 ms 周期回调（在 TIM6 中调用） ==================== */
@@ -254,11 +234,71 @@ void App_Feeding_Disc_Set_Motor(float target_omega)
 }
 
 /**
+ * @brief 在 TIM6（1 ms）中统一执行摩擦轮斜坡软启动与停机零力矩滑行
+ */
+static void App_Friction_Wheel_Slope_Update(void)
+{
+    uint8_t both_online =
+        (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Left)  == Motor_Status_Enable) &&
+        (DJI_M3508_Get_CAN_Motor_Status(&Friction_Wheel_Motor_Right) == Motor_Status_Enable);
+
+    if ((shoot_enable != 0U) && both_online)
+    {
+        /* 1. 共用斜坡规划统一幅值（0 -> SHOOT_FRICTION_TARGET_OMEGA） */
+        Set_Slope_Target(&friction_wheel_slope, SHOOT_FRICTION_TARGET_OMEGA);
+        Slope_TIM_Calculate_PeriodElapsedCallback(&friction_wheel_slope);
+        float planned_omega = Get_Slope_Out(&friction_wheel_slope);
+
+        /* 2. 左右轮同拍下发相反方向、相同幅值的目标角速度 */
+        DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_OMEGA);
+        DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left,
+                                   SHOOT_FRICTION_LEFT_DIR * planned_omega);
+
+        DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_OMEGA);
+        DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right,
+                                   SHOOT_FRICTION_RIGHT_DIR * planned_omega);
+    }
+    else
+    {
+        /* 停机或任一摩擦轮掉线：切零力矩自由滑行，防高速反冲母线 */
+        DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 0.0f);
+        DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Left, 0.0f);
+        DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Left, Control_Method_TORQUE);
+        PID_Reset(&Friction_Wheel_Motor_Left.PID_Omega);
+
+        DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, 0.0f);
+        DJI_M3508_Set_Target_Torque(&Friction_Wheel_Motor_Right, 0.0f);
+        DJI_M3508_Set_Control_Method(&Friction_Wheel_Motor_Right, Control_Method_TORQUE);
+        PID_Reset(&Friction_Wheel_Motor_Right.PID_Omega);
+
+        /* 滑行期间同步斜坡当前值，确保停稳后从 0 起转、滑行中途重启则无缝接续不反刹 */
+        float coast_omega = 0.5f * (fabsf(Friction_Wheel_Motor_Left_Omega) +
+                                    fabsf(Friction_Wheel_Motor_Right_Omega));
+        if (coast_omega < 1.0f)
+        {
+            coast_omega = 0.0f;
+        }
+        else if (coast_omega > SHOOT_FRICTION_TARGET_OMEGA)
+        {
+            coast_omega = SHOOT_FRICTION_TARGET_OMEGA;
+        }
+
+        friction_wheel_slope.Out          = coast_omega;
+        friction_wheel_slope.Now_Planning = coast_omega;
+        friction_wheel_slope.Now_Real     = coast_omega;
+        Set_Slope_Target(&friction_wheel_slope, 0.0f);
+    }
+}
+
+/**
  * @brief 发射系统 1 ms 周期回调（放在 TIM6 中断，位于 M2006 PID 之前）
  */
 void App_Launch_System_Callback(void)
 {
     float cooling_rate;
+
+    /* 0. 先更新摩擦轮斜坡目标 / 停机滑行（必须位于下面的 friction_enabled 判断和 M3508 PID 之前） */
+    App_Friction_Wheel_Slope_Update();
 
     if (Heat_Control_Referee_Is_Valid(&heat_control))
     {

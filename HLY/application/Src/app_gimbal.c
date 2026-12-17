@@ -67,7 +67,7 @@ void App_Gimbal_Init(void)
     /* Yaw 外环（角度环）：输入 rad -> 输出目标角速度 rad/s
      * 先保持 K_P = 0.0f，等速度环和方向调好后再逐步加到 8.0f ~ 20.0f */
     PID_Init(&Gimbal_Control.PID_Yaw_Angle,
-             0.0f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             8.0f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
              0.5f, 10.0f,                                    /* I_Out_Max, Out_Max (rad/s) */
              0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad) */
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
@@ -76,8 +76,8 @@ void App_Gimbal_Init(void)
     /* Yaw 内环（速度环）：输入 rad/s -> 输出电流 A
      * 查方向时先用 K_P = 0.2f、Out_Max = 2.0f A；确认负反馈后再放开 Out_Max 到 8.0f~10.0f A 并调 K_P / K_I */
     PID_Init(&Gimbal_Control.PID_Yaw_Speed,
-             0.2f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
-             2.0f, 2.0f,                                     /* I_Out_Max (A), Out_Max (A) */
+             2.0f, 5.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             2.0f, 8.0f,                                     /* I_Out_Max (A), Out_Max (A) */
              0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad/s) */
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
              PID_D_First_Enable);
@@ -145,8 +145,8 @@ void App_Gimbal_Init(void)
     Gravity_Config.mass = 0.0f;
 
     /* 阻力幅值为零；阈值填正数，使配置满足接口要求。 */
-    Yaw_Resist_Config.constant_torque = 0.0f;   /* N·m */
-    Yaw_Resist_Config.cont_threshold  = 1.0f;   /* rad/s，仅用于零补偿配置 */
+    Yaw_Resist_Config.constant_torque = 0.3f;   /* N·m */
+    Yaw_Resist_Config.cont_threshold  = 0.2f;   /* rad/s，仅用于零补偿配置 */
 
     Pitch_Resist_Config.constant_torque = 0.0f;
     Pitch_Resist_Config.cont_threshold  = 1.0f;
@@ -297,8 +297,10 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     float yaw_op_omega = Gimbal_Stabilizer.output.yaw_target_omega;
     if (Gimbal_Stabilizer.config.yaw_omega_limit > 0.0f)
     {
-        if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =  Gimbal_Stabilizer.config.yaw_omega_limit;
-        if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega = -Gimbal_Stabilizer.config.yaw_omega_limit;
+        if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
+            Gimbal_Stabilizer.config.yaw_omega_limit;
+        if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
+            -Gimbal_Stabilizer.config.yaw_omega_limit;
     }
     yaw_world_target_angle += yaw_op_omega * dt;
 
