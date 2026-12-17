@@ -30,21 +30,22 @@ HAL_StatusTypeDef crsf_init_status = HAL_ERROR;
 /* 辅助：将 ch4 / ch3（1000~2000）换算成相对中位 1500 的摇杆输入写入 rc_input，供自稳模式使用 */
 static void App_Remote_Update_Gimbal_RC_Input(void)
 {
-    if ((ch3 < RC_CH_VALID_MIN_US) || (ch3 > RC_CH_VALID_MAX_US) ||
+    if (CRSF_IsFailsafe() || (ch3 < RC_CH_VALID_MIN_US) || (ch3 > RC_CH_VALID_MAX_US) ||
         (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
     {
-        rc_input.rc_rx = 0.0f;
-        rc_input.rc_ry = 0.0f;
+        rc_input.rc_rx   = 0.0f;
+        rc_input.rc_ry   = 0.0f;
         rc_input.mouse_x = 0.0f;
         rc_input.mouse_y = 0.0f;
-        return;
     }
-
-    /* 死区由 Gimbal_Stabilization_Set_Input_Deadband(10.0f, 0.0f) 内部处理 */
-    rc_input.rc_rx = (float)((int32_t)ch4 - (int32_t)RC_CH_MID_US); /* Yaw 通道，范围约 -500 ~ +500 */
-    rc_input.rc_ry = (float)((int32_t)ch3 - (int32_t)RC_CH_MID_US); /* Pitch 通道，范围约 -500 ~ +500 */
-    rc_input.mouse_x = 0.0f;
-    rc_input.mouse_y = 0.0f;
+    else
+    {
+        /* 死区由 Gimbal_Stabilization_Set_Input_Deadband(10.0f, 0.0f) 内部处理 */
+        rc_input.rc_rx   = (float)((int32_t)ch4 - (int32_t)RC_CH_MID_US); /* 只接 ch4 控 Yaw（-500 ~ +500） */
+        rc_input.rc_ry   = 0.0f;                                          /* ch3 是不回中油门杆，禁止走速度积分 */
+        rc_input.mouse_x = 0.0f;
+        rc_input.mouse_y = 0.0f;
+    }
 }
 
 void App_Remote_Control(void)

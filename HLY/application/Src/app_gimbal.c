@@ -62,20 +62,53 @@ void App_Gimbal_Init(void)
 
     Gimbal_Controller_Init(&Gimbal_Control);
 
-    Gimbal_Control.PID_Yaw_Angle = Gimbal_Yaw_Motor.PID_Angle;
-    Gimbal_Control.PID_Yaw_Speed = Gimbal_Yaw_Motor.PID_Omega;
-    Gimbal_Control.PID_Pitch_Angle = Gimbal_Pitch_Motor.PID_Angle;
-    Gimbal_Control.PID_Pitch_Speed = Gimbal_Pitch_Motor.PID_Omega;
+    /* ================= 自稳专用串级 PID（与手动模式电机 PID 独立） ================= */
+
+    /* Yaw 外环（角度环）：输入 rad -> 输出目标角速度 rad/s
+     * 先保持 K_P = 0.0f，等速度环和方向调好后再逐步加到 8.0f ~ 20.0f */
+    PID_Init(&Gimbal_Control.PID_Yaw_Angle,
+             0.0f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             0.5f, 10.0f,                                    /* I_Out_Max, Out_Max (rad/s) */
+             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad) */
+             PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
+             PID_D_First_Enable);
+
+    /* Yaw 内环（速度环）：输入 rad/s -> 输出电流 A
+     * 查方向时先用 K_P = 0.2f、Out_Max = 2.0f A；确认负反馈后再放开 Out_Max 到 8.0f~10.0f A 并调 K_P / K_I */
+    PID_Init(&Gimbal_Control.PID_Yaw_Speed,
+             0.2f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             2.0f, 2.0f,                                     /* I_Out_Max (A), Out_Max (A) */
+             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad/s) */
+             PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
+             PID_D_First_Enable);
+
+    /* Pitch 外环（角度环）：输入 rad -> 输出目标角速度 rad/s
+     * 先保持 K_P = 0.0f，等速度环和方向调好后再逐步加到 5.0f ~ 15.0f */
+    PID_Init(&Gimbal_Control.PID_Pitch_Angle,
+             0.0f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             0.3f, 5.0f,                                     /* I_Out_Max, Out_Max (rad/s) */
+             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad) */
+             PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
+             PID_D_First_Enable);
+
+    /* Pitch 内环（速度环）：输入 rad/s -> 输出电流 A
+     * 查方向时先用 K_P = 0.2f、Out_Max = 2.0f A；确认负反馈后再放开 Out_Max 到 4.0f~6.0f A 并调 K_P / K_I */
+    PID_Init(&Gimbal_Control.PID_Pitch_Speed,
+             0.2f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             2.0f, 2.0f,                                     /* I_Out_Max (A), Out_Max (A) */
+             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad/s) */
+             PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
+             PID_D_First_Enable);
 
     //方向对了（负反馈）：手能明显感觉到电机在往右回顶，松手后云台会自己拉回原位。
     //方向反了（正反馈）：一碰云台（甚至刚上电没碰），电机不但不往回拉，反而顺着偏离方向自己加速一直转
     Gimbal_Config.yaw_direction = 1.0f;
-    Gimbal_Config.pitch_direction = 1.0f;
+    Gimbal_Config.pitch_direction = -1.0f;
     Gimbal_Config.yaw_ratio = 1.0f;
     Gimbal_Config.pitch_ratio = 1.0f;
 
     // Gimbal_Config.angle_zero_pitch_motor = 0.17f; /* 替换为枪管水平时的实测 RS05 角度 */
-    // Gimbal_Config.pitch_direction        = -1.0f;  /* 低头时电机角度增大填 +1.0f，减小填 -1.0f */
+    // Gimbal_Config.pitch_direction        = 1.0f;  /* 低头时电机角度增大填 +1.0f，减小填 -1.0f */
 
     /* Yaw 关节有效扭矩/电流系数，单位 N·m/A */
     yaw_joint_torque_per_amp = 0.6647f;
@@ -86,9 +119,14 @@ void App_Gimbal_Init(void)
      * 示例按 1 ms 控制周期。
      * 四个 0 暂时关闭遥控器、鼠标输入；
      * 接入操作输入时，换成实际的 kx1、kx2、ky1、ky2。
+     * kx1 = 0.006f -> 摇杆打满(±500)时 Yaw 速度为 ±3.0 rad/s
+     * ky1 = 0.002f -> 摇杆打满(±500)时 Pitch 速度为 ±1.0 rad/s（行程只有 0.255 rad，建议先小后大）
+     * kx2、ky2 为鼠标灵敏度，不用鼠标保持 0.0f
+     * Yaw 左右推反了 → 把 kx1 改为 -0.006f；
+     * Pitch 上下推反了 → 把 ky1 改为 -0.002f（算法内部原本对 rc_ry 带了一个负号）
      */
-    Gimbal_Stabilization_Init(&Gimbal_Stabilizer, 0.0f, 0.0f, 0.0f, 0.0f, 0.001f);
-    Gimbal_Stabilization_Set_Input_Deadband(&Gimbal_Stabilizer, 10.0f, 0.0f);
+    Gimbal_Stabilization_Init(&Gimbal_Stabilizer, 0.006f, 0.0f, 0.0f, 0.0f, 0.001f);
+    Gimbal_Stabilization_Set_Input_Deadband(&Gimbal_Stabilizer, 20.0f, 0.0f);
 
     /* 两轴允许的最大参考角速度，单位 rad/s，均填正数。 */
     Gimbal_Stabilization_Set_Rate_Limits(&Gimbal_Stabilizer, 15.0f, 6.0f);
@@ -108,7 +146,7 @@ void App_Gimbal_Init(void)
 
     /* 阻力幅值为零；阈值填正数，使配置满足接口要求。 */
     Yaw_Resist_Config.constant_torque = 0.0f;   /* N·m */
-    Yaw_Resist_Config.cont_threshold  = 1.0f;  /* rad/s，仅用于零补偿配置 */
+    Yaw_Resist_Config.cont_threshold  = 1.0f;   /* rad/s，仅用于零补偿配置 */
 
     Pitch_Resist_Config.constant_torque = 0.0f;
     Pitch_Resist_Config.cont_threshold  = 1.0f;
@@ -238,21 +276,72 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     }
 
     /* 3. 操作手输入积分更新目标角 */
+    // Calculate_Gimbal_Target_Omega(&Gimbal_Stabilizer, input);
+    // float yaw_op_omega = Gimbal_Stabilizer.output.yaw_target_omega;
+    // if (Gimbal_Stabilizer.config.yaw_omega_limit > 0.0f)
+    // {
+    //     if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
+    //         Gimbal_Stabilizer.config.yaw_omega_limit;
+    //     if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
+    //         -Gimbal_Stabilizer.config.yaw_omega_limit;
+    // }
+    // yaw_world_target_angle += yaw_op_omega * dt;
+    //
+    // Gimbal_Stabilizer.config.dt = dt;
+    // Gimbal_Stabilizer.output.yaw_comp_omega   = 0.0f;
+    // Gimbal_Stabilizer.output.pitch_comp_omega = 0.0f;
+    // Calculate_Gimbal_Final_Control_Command(&Gimbal_Stabilizer);
+
+    /* 3.1 Yaw：操作手 ch4 输入（rc_input.rc_rx）积分更新大地系目标角 */
     Calculate_Gimbal_Target_Omega(&Gimbal_Stabilizer, input);
     float yaw_op_omega = Gimbal_Stabilizer.output.yaw_target_omega;
     if (Gimbal_Stabilizer.config.yaw_omega_limit > 0.0f)
     {
-        if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
-            Gimbal_Stabilizer.config.yaw_omega_limit;
-        if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
-            -Gimbal_Stabilizer.config.yaw_omega_limit;
+        if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =  Gimbal_Stabilizer.config.yaw_omega_limit;
+        if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega = -Gimbal_Stabilizer.config.yaw_omega_limit;
     }
     yaw_world_target_angle += yaw_op_omega * dt;
 
-    Gimbal_Stabilizer.config.dt = dt;
-    Gimbal_Stabilizer.output.yaw_comp_omega   = 0.0f;
-    Gimbal_Stabilizer.output.pitch_comp_omega = 0.0f;
-    Calculate_Gimbal_Final_Control_Command(&Gimbal_Stabilizer);
+    /* 3.2 Pitch：左手油门杆 ch3（1000~2000）直接线性映射到软限位 [pitch_min, pitch_max] */
+    float pitch_min = GIMBAL_MANUAL_PITCH_MIN_RAD;
+    float pitch_max = GIMBAL_MANUAL_PITCH_MAX_RAD;
+    if ((Gimbal_Stabilizer.config.pitch_angle_limit_enable != 0U) &&
+        (Gimbal_Stabilizer.config.pitch_angle_min < Gimbal_Stabilizer.config.pitch_angle_max))
+    {
+        pitch_min = Gimbal_Stabilizer.config.pitch_angle_min;
+        pitch_max = Gimbal_Stabilizer.config.pitch_angle_max;
+    }
+
+    float pitch_cmd_angle = Gimbal_Stabilizer.output.pitch_target_angle; /* 非法脉宽时保持原目标角 */
+    if (!CRSF_IsFailsafe() && (ch3 >= RC_CH_VALID_MIN_US) && (ch3 <= RC_CH_VALID_MAX_US))
+    {
+        uint16_t ch3_clamped = ch3;
+        if (ch3_clamped < RC_CH_MIN_US)
+        {
+            ch3_clamped = RC_CH_MIN_US;
+        }
+        else if (ch3_clamped > RC_CH_MAX_US)
+        {
+            ch3_clamped = RC_CH_MAX_US;
+        }
+
+        float pitch_ratio_01 = (float)(ch3_clamped - RC_CH_MIN_US)
+                             / (float)(RC_CH_MAX_US - RC_CH_MIN_US);
+        /* 若油门杆上下推方向与抬头/低头相反，取消下面这行注释： */
+        // pitch_ratio_01 = 1.0f - pitch_ratio_01;
+
+        pitch_cmd_angle = pitch_min + pitch_ratio_01 * (pitch_max - pitch_min);
+    }
+
+    /* 平滑限速：防止刚切入自稳时油门杆与当前枪管角度差距过大导致猛甩，同时算出前馈角速度 */
+    float pitch_prev_target = Gimbal_Stabilizer.output.pitch_target_angle;
+    float pitch_delta       = pitch_cmd_angle - pitch_prev_target;
+    float max_pitch_step    = 2.0f * dt; /* 最大跟随角速度 2.0 rad/s，可按手感调大/调小 */
+    if (pitch_delta >  max_pitch_step) pitch_delta =  max_pitch_step;
+    if (pitch_delta < -max_pitch_step) pitch_delta = -max_pitch_step;
+
+    Gimbal_Stabilizer.output.pitch_target_angle = pitch_prev_target + pitch_delta;
+    Gimbal_Stabilizer.output.pitch_ff_omega     = pitch_delta / dt;
 
     /* 4. 直接使用 Gimbal_Config.gimbal_imu->Gyro_X/Y/Z 作为速度环对地角速度反馈 */
     Gimbal_Control.Yaw_Now_Omega   = -Gimbal_Config.gimbal_imu->Gyro_X * sinf(beta)
