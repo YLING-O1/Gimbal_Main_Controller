@@ -224,7 +224,6 @@ void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan,
     {
         //电机断开连接
         motor->Motor_Status = Motor_Status_Disable;
-        Private_RobStride_RS05_Disable(hfdcan, motor);
         motor->mode_state = 0U;
         PID_Set_I_Error(&motor->PID_Angle, 0.0f);
         PID_Set_I_Error(&motor->PID_Omega, 0.0f);
@@ -238,7 +237,7 @@ void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan,
 }
 
 /**
- * @brief RS05电机三环PID控制回调函数, 根据当前控制方式计算输出电流并下发到电机
+ * @brief RS05电机三环PID控制回调函数, 根据当前控制方式计算输出电流并下发到电机 
  *
  * 三环结构：角度环（PID_Angle，输出目标角速度 rad/s）
  *         -> 速度环（PID_Omega，输出目标电流 A）

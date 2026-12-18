@@ -9,15 +9,12 @@
  */
 
 #include "app_launch_system.h"
-#include "app_gimbal.h"
 #include "app_motor.h"
 #include "alg_heat_control.h"
 #include "alg_heat_control_no_referee_system.h"
 #include "alg_PID.h"
 #include "alg_slope_constrained_planner.h"
-#include "stm32g4xx_hal.h"
 #include <math.h>
-#include <stddef.h>
 
 Struct_Clear_Malfunction_Config clear_malfunction_config = {0};
 Struct_Clear_Malfunction clear_malfunction = {0};
@@ -326,11 +323,37 @@ void App_Launch_System_Callback(void)
                                            friction_enabled,
                                            cooling_rate);
 
-    /* 3. 摩擦轮实际转速是否已达到发弹门槛（防从 SHOOT_STOP 直接切 SHOOT_FIRE 时未起转就推弹卡死） */
-    uint8_t friction_speed_ready =
-        friction_enabled &&
-        (fabsf(Friction_Wheel_Motor_Left_Omega)  >= SHOOT_FRICTION_READY_OMEGA) &&
-        (fabsf(Friction_Wheel_Motor_Right_Omega) >= SHOOT_FRICTION_READY_OMEGA);
+    /* 3. 摩擦轮实际转速就绪判断（带滞回：达到 READY 才放行，跌破 60% 目标才急停拨弹） */
+    // uint8_t friction_speed_ready =
+    //     friction_enabled &&
+    //     (fabsf(Friction_Wheel_Motor_Left_Omega)  >= SHOOT_FRICTION_READY_OMEGA) &&
+    //     (fabsf(Friction_Wheel_Motor_Right_Omega) >= SHOOT_FRICTION_READY_OMEGA);
+
+    static uint8_t friction_ready_latched = 0U;
+    float left_abs_omega  = fabsf(Friction_Wheel_Motor_Left_Omega);
+    float right_abs_omega = fabsf(Friction_Wheel_Motor_Right_Omega);
+
+    if (!friction_enabled)
+    {
+        friction_ready_latched = 0U;
+    }
+    else if (!friction_ready_latched)
+    {
+        if ((left_abs_omega  >= SHOOT_FRICTION_READY_OMEGA) &&
+            (right_abs_omega >= SHOOT_FRICTION_READY_OMEGA))
+        {
+            friction_ready_latched = 1U;
+        }
+    }
+    else
+    {
+        float stall_omega = SHOOT_FRICTION_TARGET_OMEGA * 0.60f;
+        if ((left_abs_omega < stall_omega) || (right_abs_omega < stall_omega))
+        {
+            friction_ready_latched = 0U;
+        }
+    }
+    uint8_t friction_speed_ready = friction_ready_latched;
 
     /* 4. 根据遥控开火请求与摩擦轮就绪状态，经热量控制算法算出本周期允许弹频 */
     float requested_frequency = (shoot_fire_requested && friction_speed_ready) ? SHOOT_REQUEST_FREQ_HZ : 0.0f;

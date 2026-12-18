@@ -95,6 +95,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
       PID_Reset(&Gimbal_Yaw_Motor.PID_Omega);
       PID_Reset(&Gimbal_Pitch_Motor.PID_Angle);
       PID_Reset(&Gimbal_Pitch_Motor.PID_Omega);
+      App_Gimbal_Reset_Stabilization_Target();
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
     }
@@ -114,7 +115,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
           /* 未就绪轴本拍已由 Ensure_Ready 发恢复帧，这里只给已就绪的那一轴发 0 A */
           if (yaw_ready)   RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
           if (pitch_ready) RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
-          Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+          App_Gimbal_Reset_Stabilization_Target();
         }
       }
       else if (SD_State == GIMBAL_MANUAL)

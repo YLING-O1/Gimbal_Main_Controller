@@ -7,7 +7,6 @@
  * 维护双轴云台的反馈与控制状态，提供停机、恢复前的目标同步和模式请求处理。
  */
 
-
 #include "alg_gimbal_with_IMU.h"
 #include "alg_gimbal_stabilization.h"
 #include "alg_PID.h"
@@ -21,8 +20,9 @@
 
 static Struct_IMU_Data gimbal_imu_instance = {0};
 static Struct_Gimbal_Encoder_Data gimbal_encoder_instance = {0};
-static float   yaw_world_target_angle  = 0.0f;
-static uint8_t yaw_world_target_synced = 0U;
+static float yaw_world_target_angle  = 0.0f;
+static float pitch_world_target_angle = 0.0f;
+static volatile uint8_t yaw_world_target_synced = 0U;
 
 Struct_App_Gimbal_Control_Config Gimbal_Config = {0};
 Struct_Gimbal_Motor_State Gimbal_Motor_State = {0};
@@ -85,27 +85,28 @@ void App_Gimbal_Init(void)
     /* Pitch 外环（角度环）：输入 rad -> 输出目标角速度 rad/s
      * 先保持 K_P = 0.0f，等速度环和方向调好后再逐步加到 5.0f ~ 15.0f */
     PID_Init(&Gimbal_Control.PID_Pitch_Angle,
-             0.0f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
-             0.3f, 5.0f,                                     /* I_Out_Max, Out_Max (rad/s) */
-             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad) */
+             2.5f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             0.3f, 5.0f,                                   /* I_Out_Max, Out_Max (rad/s) */
+             0.001f, 0.0f,                                    /* D_T (s), Dead_Zone (rad) */
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
              PID_D_First_Enable);
 
     /* Pitch 内环（速度环）：输入 rad/s -> 输出电流 A
      * 查方向时先用 K_P = 0.2f、Out_Max = 2.0f A；确认负反馈后再放开 Out_Max 到 4.0f~6.0f A 并调 K_P / K_I */
     PID_Init(&Gimbal_Control.PID_Pitch_Speed,
-             0.2f, 0.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
-             2.0f, 2.0f,                                     /* I_Out_Max (A), Out_Max (A) */
-             0.001f, 0.0f,                                   /* D_T (s), Dead_Zone (rad/s) */
+             1.2f, 2.0f, 0.0f, 0.0f,                         /* K_P, K_I, K_D, K_F */
+             2.0f, 4.0f,                                   /* I_Out_Max (A), Out_Max (A) */
+             0.001f, 0.0f,                                    /* D_T (s), Dead_Zone (rad/s) */
              PID_Dead_Zone_Continuous_Disable, 0.0f, 0.0f, 0.0f,
              PID_D_First_Enable);
 
     //方向对了（负反馈）：手能明显感觉到电机在往右回顶，松手后云台会自己拉回原位。
     //方向反了（正反馈）：一碰云台（甚至刚上电没碰），电机不但不往回拉，反而顺着偏离方向自己加速一直转
-    Gimbal_Config.yaw_direction = 1.0f;
+    Gimbal_Config.yaw_direction = -1.0f;
     Gimbal_Config.pitch_direction = -1.0f;
     Gimbal_Config.yaw_ratio = 1.0f;
     Gimbal_Config.pitch_ratio = 1.0f;
+    Gimbal_Config.angle_zero_pitch_motor = 0.0f; /* 枪管水平时的实测 RS05 角度 */
 
     // Gimbal_Config.angle_zero_pitch_motor = 0.17f; /* 替换为枪管水平时的实测 RS05 角度 */
     // Gimbal_Config.pitch_direction        = 1.0f;  /* 低头时电机角度增大填 +1.0f，减小填 -1.0f */
@@ -120,12 +121,12 @@ void App_Gimbal_Init(void)
      * 四个 0 暂时关闭遥控器、鼠标输入；
      * 接入操作输入时，换成实际的 kx1、kx2、ky1、ky2。
      * kx1 = 0.006f -> 摇杆打满(±500)时 Yaw 速度为 ±3.0 rad/s
-     * ky1 = 0.002f -> 摇杆打满(±500)时 Pitch 速度为 ±1.0 rad/s（行程只有 0.255 rad，建议先小后大）
+     * ky1 = 0.002f -> 摇杆打满(±500)时 Pitch 速度为 ±1.0 rad/s（软限位行程 0.3 rad，建议先小后大）
      * kx2、ky2 为鼠标灵敏度，不用鼠标保持 0.0f
      * Yaw 左右推反了 → 把 kx1 改为 -0.006f；
      * Pitch 上下推反了 → 把 ky1 改为 -0.002f（算法内部原本对 rc_ry 带了一个负号）
      */
-    Gimbal_Stabilization_Init(&Gimbal_Stabilizer, 0.006f, 0.0f, 0.0f, 0.0f, 0.001f);
+    Gimbal_Stabilization_Init(&Gimbal_Stabilizer, -0.006f, 0.0f, 0.0f, 0.0f, 0.001f);
     Gimbal_Stabilization_Set_Input_Deadband(&Gimbal_Stabilizer, 20.0f, 0.0f);
 
     /* 两轴允许的最大参考角速度，单位 rad/s，均填正数。 */
@@ -134,8 +135,17 @@ void App_Gimbal_Init(void)
     /* 相对机械零位的允许角度范围，单位 rad。1U 表示启用限位。 */
     Gimbal_Stabilization_Set_Yaw_Angle_Limit(&Gimbal_Stabilizer, 0.0f, 0.0f, 0U);
 
-    /* 必须保证 min < max，否则函数内部会自动关闭限位 */
-    Gimbal_Stabilization_Set_Pitch_Angle_Limit(&Gimbal_Stabilizer, 0.015f, 0.270f, 1U);
+    /* 由 RS05 原始电机软限位自动换算为 Pitch 机械角 beta 限位，并保证 min < max */
+    float pitch_beta_a = Gimbal_Config.pitch_direction
+                       * (GIMBAL_MANUAL_PITCH_MIN_RAD - Gimbal_Config.angle_zero_pitch_motor)
+                       / Gimbal_Config.pitch_ratio;
+    float pitch_beta_b = Gimbal_Config.pitch_direction
+                       * (GIMBAL_MANUAL_PITCH_MAX_RAD - Gimbal_Config.angle_zero_pitch_motor)
+                       / Gimbal_Config.pitch_ratio;
+    float pitch_beta_min = (pitch_beta_a < pitch_beta_b) ? pitch_beta_a : pitch_beta_b;
+    float pitch_beta_max = (pitch_beta_a < pitch_beta_b) ? pitch_beta_b : pitch_beta_a;
+    Gimbal_Stabilization_Set_Pitch_Angle_Limit(&Gimbal_Stabilizer, pitch_beta_min, pitch_beta_max, 1U);
+
     yaw_world_target_synced = 0U;
 
     /* 保持当前初始化使用的默认模式。 */
@@ -257,7 +267,7 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
         return 0U;
     }
 
-    /* 1. 只算 Pitch 机械角 beta（[0.015, 0.270]），完全不用 Yaw 电机编码器 */
+    /* 1. 只算 Pitch 机械角 beta（[-0.015, 0.348]），完全不用 Yaw 电机编码器 */
     float beta = Gimbal_Config.pitch_direction
                * (Gimbal_Pitch_Motor_Angle - Gimbal_Config.angle_zero_pitch_motor)
                / Gimbal_Config.pitch_ratio;
@@ -269,28 +279,14 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     if (yaw_world_target_synced == 0U)
     {
         yaw_world_target_angle  = Gimbal_Config.gimbal_imu->Yaw;
+        pitch_world_target_angle = Gimbal_Config.gimbal_imu->Pitch; /* 若要强制锁水平可写 0.0f */
         yaw_world_target_synced = 1U;
         PID_Reset(&Gimbal_Control.PID_Yaw_Angle);
         PID_Reset(&Gimbal_Control.PID_Yaw_Speed);
+        PID_Reset(&Gimbal_Control.PID_Pitch_Angle);
+        PID_Reset(&Gimbal_Control.PID_Pitch_Speed);
         Gimbal_Stabilization_Sync_Target(&Gimbal_Stabilizer, &Gimbal_Motor_State);
     }
-
-    /* 3. 操作手输入积分更新目标角 */
-    // Calculate_Gimbal_Target_Omega(&Gimbal_Stabilizer, input);
-    // float yaw_op_omega = Gimbal_Stabilizer.output.yaw_target_omega;
-    // if (Gimbal_Stabilizer.config.yaw_omega_limit > 0.0f)
-    // {
-    //     if (yaw_op_omega >  Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
-    //         Gimbal_Stabilizer.config.yaw_omega_limit;
-    //     if (yaw_op_omega < -Gimbal_Stabilizer.config.yaw_omega_limit) yaw_op_omega =
-    //         -Gimbal_Stabilizer.config.yaw_omega_limit;
-    // }
-    // yaw_world_target_angle += yaw_op_omega * dt;
-    //
-    // Gimbal_Stabilizer.config.dt = dt;
-    // Gimbal_Stabilizer.output.yaw_comp_omega   = 0.0f;
-    // Gimbal_Stabilizer.output.pitch_comp_omega = 0.0f;
-    // Calculate_Gimbal_Final_Control_Command(&Gimbal_Stabilizer);
 
     /* 3.1 Yaw：操作手 ch4 输入（rc_input.rc_rx）积分更新大地系目标角 */
     Calculate_Gimbal_Target_Omega(&Gimbal_Stabilizer, input);
@@ -304,46 +300,8 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     }
     yaw_world_target_angle += yaw_op_omega * dt;
 
-    /* 3.2 Pitch：左手油门杆 ch3（1000~2000）直接线性映射到软限位 [pitch_min, pitch_max] */
-    float pitch_min = GIMBAL_MANUAL_PITCH_MIN_RAD;
-    float pitch_max = GIMBAL_MANUAL_PITCH_MAX_RAD;
-    if ((Gimbal_Stabilizer.config.pitch_angle_limit_enable != 0U) &&
-        (Gimbal_Stabilizer.config.pitch_angle_min < Gimbal_Stabilizer.config.pitch_angle_max))
-    {
-        pitch_min = Gimbal_Stabilizer.config.pitch_angle_min;
-        pitch_max = Gimbal_Stabilizer.config.pitch_angle_max;
-    }
-
-    float pitch_cmd_angle = Gimbal_Stabilizer.output.pitch_target_angle; /* 非法脉宽时保持原目标角 */
-    if (!CRSF_IsFailsafe() && (ch3 >= RC_CH_VALID_MIN_US) && (ch3 <= RC_CH_VALID_MAX_US))
-    {
-        uint16_t ch3_clamped = ch3;
-        if (ch3_clamped < RC_CH_MIN_US)
-        {
-            ch3_clamped = RC_CH_MIN_US;
-        }
-        else if (ch3_clamped > RC_CH_MAX_US)
-        {
-            ch3_clamped = RC_CH_MAX_US;
-        }
-
-        float pitch_ratio_01 = (float)(ch3_clamped - RC_CH_MIN_US)
-                             / (float)(RC_CH_MAX_US - RC_CH_MIN_US);
-        /* 若油门杆上下推方向与抬头/低头相反，取消下面这行注释： */
-        // pitch_ratio_01 = 1.0f - pitch_ratio_01;
-
-        pitch_cmd_angle = pitch_min + pitch_ratio_01 * (pitch_max - pitch_min);
-    }
-
-    /* 平滑限速：防止刚切入自稳时油门杆与当前枪管角度差距过大导致猛甩，同时算出前馈角速度 */
-    float pitch_prev_target = Gimbal_Stabilizer.output.pitch_target_angle;
-    float pitch_delta       = pitch_cmd_angle - pitch_prev_target;
-    float max_pitch_step    = 2.0f * dt; /* 最大跟随角速度 2.0 rad/s，可按手感调大/调小 */
-    if (pitch_delta >  max_pitch_step) pitch_delta =  max_pitch_step;
-    if (pitch_delta < -max_pitch_step) pitch_delta = -max_pitch_step;
-
-    Gimbal_Stabilizer.output.pitch_target_angle = pitch_prev_target + pitch_delta;
-    Gimbal_Stabilizer.output.pitch_ff_omega     = pitch_delta / dt;
+    /* 3.2 Pitch：忽略 ch3，大地系目标角保持不变 */
+    Gimbal_Stabilizer.output.pitch_ff_omega = 0.0f;
 
     /* 4. 直接使用 Gimbal_Config.gimbal_imu->Gyro_X/Y/Z 作为速度环对地角速度反馈 */
     Gimbal_Control.Yaw_Now_Omega   = -Gimbal_Config.gimbal_imu->Gyro_X * sinf(beta)
@@ -364,17 +322,17 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     if (isfinite(pitch_joint_torque_per_amp) && (pitch_joint_torque_per_amp > 0.0f))
         Gimbal_Control.Pitch_Feedforward_Current = pitch_resist_torque / pitch_joint_torque_per_amp;
 
-    /* 6. 串级闭环：Yaw 角度反馈直接传 Gimbal_Config.gimbal_imu->Yaw */
+    /* 6. 串级闭环：Yaw 和 Pitch 角度反馈均使用云台 IMU 大地系欧拉角 */
     Gimbal_Control.PID_Yaw_Angle.D_T   = dt;
     Gimbal_Control.PID_Yaw_Speed.D_T   = dt;
     Gimbal_Control.PID_Pitch_Angle.D_T = dt;
     Gimbal_Control.PID_Pitch_Speed.D_T = dt;
 
     Gimbal_Control_Loop(&Gimbal_Control,
-                        yaw_world_target_angle,
-                        Gimbal_Stabilizer.output.pitch_target_angle,
-                        Gimbal_Config.gimbal_imu->Yaw,
-                        Gimbal_Motor_State.pitch_angle);
+                    yaw_world_target_angle,
+                    pitch_world_target_angle,
+                    Gimbal_Config.gimbal_imu->Yaw,
+                    Gimbal_Config.gimbal_imu->Pitch);
 
     /* 7. 限幅下发给两台 RS05 */
     float yaw_cmd_current = Gimbal_Clamp_Current(
@@ -383,6 +341,16 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     float pitch_cmd_current = Gimbal_Clamp_Current(
         Gimbal_Config.pitch_direction * Gimbal_Control.Pitch_Output_Current,
         GIMBAL_PITCH_MAX_CURRENT_A);
+
+    /* 机械软限位保护：快撞到物理上下限时，禁止继续往限位外输出电流 */
+    if ((Gimbal_Pitch_Motor_Angle <= GIMBAL_MANUAL_PITCH_MIN_RAD) && (pitch_cmd_current < 0.0f))
+    {
+        pitch_cmd_current = 0.0f;
+    }
+    else if ((Gimbal_Pitch_Motor_Angle >= GIMBAL_MANUAL_PITCH_MAX_RAD) && (pitch_cmd_current > 0.0f))
+    {
+        pitch_cmd_current = 0.0f;
+    }
 
     RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, yaw_cmd_current);
     RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, pitch_cmd_current);
@@ -399,6 +367,9 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
  */
 void App_Gimbal_Manual(void)
 {
+    /* 切回自稳模式时强制重新同步当前姿态角与机械角，避免猛甩 */
+    App_Gimbal_Reset_Stabilization_Target();
+
     yaw_world_target_synced = 0U;
 
     /* 切回自稳模式时强制重新同步当前机械角，避免猛甩 */
@@ -422,12 +393,12 @@ void App_Gimbal_Manual(void)
     /* 2. 读取 Pitch 两个限位角度（优先复用自稳限位配置） */
     float pitch_min = GIMBAL_MANUAL_PITCH_MIN_RAD;
     float pitch_max = GIMBAL_MANUAL_PITCH_MAX_RAD;
-    if ((Gimbal_Stabilizer.config.pitch_angle_limit_enable != 0U) &&
-        (Gimbal_Stabilizer.config.pitch_angle_min < Gimbal_Stabilizer.config.pitch_angle_max))
-    {
-        pitch_min = Gimbal_Stabilizer.config.pitch_angle_min;
-        pitch_max = Gimbal_Stabilizer.config.pitch_angle_max;
-    }
+    // if ((Gimbal_Stabilizer.config.pitch_angle_limit_enable != 0U) &&
+    //     (Gimbal_Stabilizer.config.pitch_angle_min < Gimbal_Stabilizer.config.pitch_angle_max))
+    // {
+    //     pitch_min = Gimbal_Stabilizer.config.pitch_angle_min;
+    //     pitch_max = Gimbal_Stabilizer.config.pitch_angle_max;
+    // }
 
     /* 3. ch3（uint16_t: 1000~2000）钳位并映射到 [pitch_min, pitch_max] */
     uint16_t ch3_clamped = ch3;
@@ -475,4 +446,10 @@ void App_Gimbal_Manual(void)
     /* 5. 下发目标值给 RS05 PID */
     RobStride_RS05_Set_Target_Angle(&Gimbal_Pitch_Motor, pitch_target_angle);
     RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, yaw_target_omega);
+}
+
+void App_Gimbal_Reset_Stabilization_Target(void)
+{
+    yaw_world_target_synced = 0U;
+    Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
 }

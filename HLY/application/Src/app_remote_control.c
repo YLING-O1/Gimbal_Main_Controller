@@ -30,8 +30,7 @@ HAL_StatusTypeDef crsf_init_status = HAL_ERROR;
 /* 辅助：将 ch4 / ch3（1000~2000）换算成相对中位 1500 的摇杆输入写入 rc_input，供自稳模式使用 */
 static void App_Remote_Update_Gimbal_RC_Input(void)
 {
-    if (CRSF_IsFailsafe() || (ch3 < RC_CH_VALID_MIN_US) || (ch3 > RC_CH_VALID_MAX_US) ||
-        (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
+    if (CRSF_IsFailsafe() || (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
     {
         rc_input.rc_rx   = 0.0f;
         rc_input.rc_ry   = 0.0f;
@@ -66,7 +65,7 @@ void App_Remote_Control(void)
         SA_State = Robot_Disable;
         rc_input = (Struct_Gimbal_RC_Input){0};
         App_Shoot_Stop();
-        Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+        App_Gimbal_Reset_Stabilization_Target();
         return;
     }
         ch1 = CRSF_GetUs(0);
@@ -132,7 +131,7 @@ void App_Remote_Control(void)
     {
         rc_input = (Struct_Gimbal_RC_Input){0};
         App_Shoot_Stop();
-        Gimbal_Stabilization_Invalidate_Target(&Gimbal_Stabilizer);
+        App_Gimbal_Reset_Stabilization_Target();
         return;
     }
 
