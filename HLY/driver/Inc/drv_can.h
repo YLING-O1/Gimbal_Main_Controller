@@ -11,7 +11,6 @@
 #ifndef DRV_CAN_H
 #define DRV_CAN_H
 
-
 #include "stm32g4xx_hal.h"
 #include "drv_math.h"
 
@@ -23,7 +22,7 @@ typedef union
     float f;
     uint32_t u;
     uint8_t b[4];
-}Float_Uint_TypeDef;
+} Float_Uint_TypeDef;
 
 /**
  * @brief 电机状态枚举类型
@@ -33,7 +32,7 @@ typedef enum
 {
     Motor_Status_Disable = 0,
     Motor_Status_Enable
-}Enum_Motor_Status;
+} Enum_Motor_Status;
 
 /**
  * @brief RM电机ID枚举类型
@@ -54,7 +53,7 @@ typedef enum
     RM_Motor_ID_0x209,
     RM_Motor_ID_0x20A,
     RM_Motor_ID_0x20B
-}Enum_RM_Motor_ID;
+} Enum_RM_Motor_ID;
 
 /**
  * @brief 灵足时代电机ID枚举类型
@@ -66,7 +65,7 @@ typedef enum
     RS05_Motor_ID_UNDEFINED = 0,
     RS05_Motor_ID_0x11,
     RS05_Motor_ID_0x12
-}Enum_RS05_Motor_ID;
+} Enum_RS05_Motor_ID;
 
 //RS05电机协议
 typedef enum
@@ -74,7 +73,7 @@ typedef enum
     RS05_PROTOCOL_PRIVATE, // 私有协议 (29位扩展帧)
     RS05_PROTOCOL_CANOPEN, // CANOPEN协议
     RS05_PROTOCOL_MIT      // MIT协议 (11位标准帧)
-}Motor_Protocol;
+} Motor_Protocol;
 
 /**
  * @brief RM电机的ID分配情况(由于RM的电机是一个CAN帧控制4个电机)
@@ -125,7 +124,7 @@ typedef struct
     FDCAN_HandleTypeDef *FDCAN_Handler;
     Struct_FDCAN_Rx_Buffer Rx_Buffer;
     FDCAN_Call_Back Callback_Function;
-}Struct_FDCAN_Manage_Object;
+} Struct_FDCAN_Manage_Object;
 
 //extern FDCAN_HandleTypeDef hfdcan1;
 extern FDCAN_HandleTypeDef hfdcan2;

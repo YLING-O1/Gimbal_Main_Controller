@@ -213,29 +213,6 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    // if (crsf_init_status == HAL_OK)
-    // {
-    //   CRSF_Process();
-    // }
-    // else
-    // {
-    //   /* 首次启动失败时每轮只重试一次，继续执行其余前台任务。 */
-    //   crsf_init_status = CRSF_Init(&huart2);
-    // }
-    //
-    // if (CRSF_IsFailsafe())
-    // {
-    //   /* 失控处理 */
-    // } else {
-    //   ch1 = (float)CRSF_GetUs(0);
-    //   ch2 = (float)CRSF_GetUs(1);
-    //   ch3 = (float)CRSF_GetUs(2);
-    //   ch4 = (float)CRSF_GetUs(3);
-    //   ch5 = CRSF_GetUs(4);
-    //   ch6 = CRSF_GetUs(5);
-    //   ch7 = CRSF_GetUs(6);
-    //   ch8 = CRSF_GetUs(7);
-    // }
 
     // App_Gimbal_Motor_Run(0.0f, 0.0f,
     //                      14.0f, 10.0f,
