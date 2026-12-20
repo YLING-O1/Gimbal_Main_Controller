@@ -1,19 +1,20 @@
 /**
  * @file app_gimbal.c
- * @brief 云台反馈处理、周期计算与停机处理的应用层实现。
+ * @brief 云台机械角换算、自稳计算和手动控制实现。
  * @author YLING
- * @date 2026/11/20
+ * @date 2026/12/20
  *
- * 维护双轴云台的反馈与控制状态，提供停机、恢复前的目标同步和模式请求处理。
+ * 根据编码器与 IMU 反馈生成双轴控制目标，执行串级 PID 和前馈补偿。
+ * 控制周期以 s 为单位，退出自稳时撤销目标同步，恢复时按当前姿态重新建立目标。
  */
 
+#include "app_gimbal.h"
 #include "alg_gimbal_with_IMU.h"
 #include "alg_gimbal_stabilization.h"
 #include "alg_PID.h"
 #include "alg_rotation_matrix.h"
 #include "app_data_exchange.h"
 #include "app_IMU.h"
-#include "app_gimbal.h"
 #include "app_motor.h"
 #include "app_remote_control.h"
 #include "dvc_CRSF.h"
@@ -38,6 +39,12 @@ Struct_Gimbal_RC_Input rc_input = {0};
 float yaw_joint_torque_per_amp = 0.0f;/* Yaw 关节有效扭矩/电流系数，单位 N·m/A。 */
 float pitch_joint_torque_per_amp = 0.0f;/* Pitch 关节有效扭矩/电流系数，单位 N·m/A。 */
 
+/**
+ * @brief 将两轴电机角度换算为云台机械角。
+ *
+ * 扣除零位后按方向系数与传动比换算，结果以 rad 同时写入编码器对象和电机状态。
+ * 调用前须绑定编码器对象并配置非零传动比。
+ */
 void App_Calculate_Encoder_Motor(Struct_App_Gimbal_Control_Config *config, Struct_Gimbal_Motor_State *motor_state)
 {
     config->gimbal_encoder->Yaw = config->yaw_direction * (Gimbal_Yaw_Motor_Angle - config->angle_zero_yaw_motor)
@@ -50,6 +57,11 @@ void App_Calculate_Encoder_Motor(Struct_App_Gimbal_Control_Config *config, Struc
     motor_state->pitch_angle = config->gimbal_encoder->Pitch;
 }
 
+/**
+ * @brief 初始化云台反馈、控制环与自稳参数。
+ *
+ * 绑定两路 IMU 和编码器，注册底盘接收回调并初始化温控、双轴 PID、方向系数与机械限位。
+ */
 void App_Gimbal_Init(void)
 {
     /* 先绑定三个指针，后面 App_IMU_Data_Processing 才能安全写 Gimbal_Config.gimbal_imu->... */
@@ -57,7 +69,6 @@ void App_Gimbal_Init(void)
     Gimbal_Config.chassis_imu    = &chassis_imu; /* 来自 app_data_exchange.h */
     Gimbal_Config.gimbal_encoder = &gimbal_encoder_instance;
 
-    CAN_Init(&hfdcan3, App_Data_Exchange_Chassis_Callback);
     App_IMU_Init(80.0f, 20.0f, 0.0f, 40.0f);
 
     Gimbal_Controller_Init(&Gimbal_Control);
@@ -165,13 +176,21 @@ void App_Gimbal_Init(void)
 }
 
 /**
- * @brief 更新云台反馈、自稳参考值并计算两轴控制电流
+ * @brief 更新云台机械角参考并计算两轴控制电流。
+ *
+ * 结合双 IMU 反馈、重力及阻力前馈执行串级 PID，结果保存在 Gimbal_Control 中，由调用方发送。
+ *
  * @param rc_input 本周期遥控器、鼠标输入
  * @param dt 本周期时长，单位 s，必须为有效正数
  * @return 1 表示完成计算，0 表示自稳更新失败
  */
 uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_input, float dt)
 {
+    Struct_IMU_Data chassis_imu_snap = {0};
+    Struct_Chassis_To_Gimbal_Status chassis_status_snap = {0};
+    const bool chassis_ok = App_Data_Exchange_Get_Chassis_Snapshot(&chassis_imu_snap,
+                                                                   &chassis_status_snap);
+
     /* 默认清零，防止本周期失败或关闭补偿时沿用旧值 */
     Gimbal_Control.Yaw_Output_Current = 0.0f;
     Gimbal_Control.Pitch_Output_Current = 0.0f;
@@ -185,12 +204,11 @@ uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_in
     App_Calculate_Encoder_Motor(&Gimbal_Config, &Gimbal_Motor_State);
 
     /* 2. 双 IMU 解耦，直接更新两个速度环的反馈来源。 */
-    Calculate_Gimbal_Motor_Omega(Gimbal_Config.chassis_imu, Gimbal_Config.gimbal_imu, Gimbal_Config.gimbal_encoder,
+    Calculate_Gimbal_Motor_Omega(&chassis_imu_snap, Gimbal_Config.gimbal_imu, Gimbal_Config.gimbal_encoder,
                                  &Gimbal_Control.Yaw_Now_Omega, &Gimbal_Control.Pitch_Now_Omega);
 
     /* 3. 生成本周期的目标机械角、速度前馈。 */
-    if (!Gimbal_Stabilization_Update(&Gimbal_Stabilizer, rc_input, Gimbal_Config.chassis_imu,
-                                     &Gimbal_Motor_State, dt))
+    if (!Gimbal_Stabilization_Update(&Gimbal_Stabilizer, rc_input, &chassis_imu_snap, &Gimbal_Motor_State, dt))
     {
         return 0U;
     }
@@ -202,8 +220,16 @@ uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_in
 
     /* 5. 力补偿,暂未接入时，电流前馈保持函数开头设置的 0。*/
     /* 重力补偿，输出单位 N*m。 */
-    Calculate_Gimbal_General_Gravity_Comp(Gimbal_Config.chassis_imu, Gimbal_Config.gimbal_encoder,
-                                          &Gravity_Config, &gravity_torque);
+    if (chassis_ok && chassis_status_snap.solved_valid)
+    {
+        Calculate_Gimbal_General_Gravity_Comp(&chassis_imu_snap, Gimbal_Config.gimbal_encoder,
+                                              &Gravity_Config, &gravity_torque);
+    }
+    else
+    {
+        gravity_torque.yaw_torque   = 0.0f;
+        gravity_torque.pitch_torque = 0.0f;
+    }
 
     /* 阻力补偿，使用自稳模块生成的最终参考角速度。 */
     float yaw_resist_torque = Calculate_Gimbal_Axis_Resist_Low(Gimbal_Stabilizer.output.yaw_ff_omega,
@@ -236,12 +262,14 @@ uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_in
 }
 
 /**
- * @brief 双 RS05 云台自稳总控函数（含双 IMU 解耦、视线自稳、重力/阻力前馈补偿、串级 PID 与电流下发）
+ * @brief 以云台 IMU 姿态为参考执行自稳并发送两轴电流。
+ *
+ * 首次同步时锁定当前姿态，随后积分更新 Yaw 目标并保持 Pitch 目标。
+ * 叠加阻力前馈后对电流限幅，并禁止 Pitch 在限位处继续向外驱动。姿态未就绪或配置检查失败时请求零电流。
  *
  * @param input 本周期遥控器/鼠标输入（传入 &rc_input；无操作输入时结构体清零即可）
  * @param dt    本周期控制时间间隔，单位 s（例如 TIM6 1 kHz 时传 0.001f）
- * @return 1U 表示本周期完成自稳控制并已下发电流；0U 表示输入/配置异常，已安全下发 0 A
- *
+ * @return 完成控制计算并调用电流发送接口时返回 1，检查未通过时请求零电流并返回 0。
  * @note 1. 调用前须确保 Gimbal_Config.gimbal_imu / chassis_imu / gimbal_encoder 均已指向有效结构体；
  *       2. 建议将阻塞 SPI 的 App_IMU_Data_Processing() 放在主循环前台更新 gimbal_imu，
  *          本函数在固定周期（如 1 ms）只做纯数学计算与 FDCAN 发送。
@@ -359,11 +387,10 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
 }
 
 /**
- * @brief 云台手动控制函数
- * @details
- *   - ch3（1000~2000）线性映射到 Pitch 两个限位角度 [pitch_min, pitch_max]
- *   - ch4（1000~2000，中位 1500）控制 Yaw 手动角速度（带中位死区）
- *   - 遥控失控或通道值非法时：Yaw 目标速度清零，Pitch 保持当前角度，防止撞限位
+ * @brief 根据遥控通道设置手动云台目标。
+ *
+ * CH3 映射为 Pitch 目标角，CH4 扣除中位死区后映射为 Yaw 角速度。
+ * 失控或通道越界时将 Yaw 目标速度清零，并以当前 Pitch 角作为保持目标。
  */
 void App_Gimbal_Manual(void)
 {
@@ -448,6 +475,11 @@ void App_Gimbal_Manual(void)
     RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, yaw_target_omega);
 }
 
+/**
+ * @brief 撤销云台自稳目标同步。
+ *
+ * 清除世界坐标系目标同步标志并使自稳器目标失效，下次进入自稳时按当前姿态重新同步。
+ */
 void App_Gimbal_Reset_Stabilization_Target(void)
 {
     yaw_world_target_synced = 0U;

@@ -2,7 +2,7 @@
  * @file alg_clear_malfunction.c
  * @brief 基于电流阈值和持续时间的拨弹盘卡弹处理实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 按 1 ms 周期更新卡弹状态，确认卡弹时记录反转目标角度并控制解卡时序。
  * 向调用方提供反转标志和目标角度，由上层设置拨弹电机控制模式与目标。
@@ -14,7 +14,10 @@
 #include <stddef.h>
 
 /**
- * @brief 计算浮点数绝对值。
+ * @brief 计算拨弹电流的绝对值。
+ *
+ * 取拨弹电流的幅值，使正负方向的反馈共用同一组阈值。
+ *
  * @param value 输入值。
  * @return 输入值的非负绝对值。
  */
@@ -25,6 +28,9 @@ static float Clear_Malfunction_Abs(float value)
 
 /**
  * @brief 判断浮点数是否为有限的非负数。
+ *
+ * 允许阈值取零，负数、无穷大和 NaN 均判为无效。
+ *
  * @param value 待检查数值。
  * @return 合法返回 1，否则返回 0。
  */
@@ -36,6 +42,9 @@ static uint8_t Clear_Malfunction_Is_Finite_Nonnegative(float value)
 
 /**
  * @brief 对 32 位无符号计数器执行饱和加一。
+ *
+ * 计时或事件次数达到 UINT32_MAX 后保持上限，避免回绕到零。
+ *
  * @param value 当前计数值。
  * @return 加一后的值；达到上限后保持 UINT32_MAX。
  */
@@ -46,6 +55,9 @@ static uint32_t Clear_Malfunction_Saturating_Increment(uint32_t value)
 
 /**
  * @brief 检查卡弹处理配置是否合法。
+ *
+ * 要求高电流阈值大于低阈值，确认时间、反转时间和反转角度均须大于零。
+ *
  * @param config 待检查配置。
  * @return 合法返回 1，否则返回 0。
  */
@@ -66,6 +78,9 @@ static uint8_t Clear_Malfunction_Config_Is_Valid(const Struct_Clear_Malfunction_
 
 /**
  * @brief 写入卡弹处理算法默认参数。
+ *
+ * 配置中包含两级电流阈值、确认与反转时长（ms）以及反转角度（rad）。
+ *
  * @param config 待填写配置。
  */
 void Clear_Malfunction_Default_Config(Struct_Clear_Malfunction_Config *config)
@@ -84,6 +99,9 @@ void Clear_Malfunction_Default_Config(Struct_Clear_Malfunction_Config *config)
 
 /**
  * @brief 初始化卡弹处理算法。
+ *
+ * 未提供配置时使用默认值，校验通过后复制配置并复位检测状态。
+ *
  * @param clear_malfunction 算法对象。
  * @param config 用户配置或 NULL。
  * @return 成功返回 1，失败返回 0。
@@ -116,6 +134,9 @@ uint8_t Clear_Malfunction_Init(Struct_Clear_Malfunction *clear_malfunction,
 
 /**
  * @brief 复位卡弹处理状态机。
+ *
+ * 保留当前配置，清空计时、事件次数和反转目标角，恢复正常状态。
+ *
  * @param clear_malfunction 已初始化算法对象。
  */
 void Clear_Malfunction_Reset(Struct_Clear_Malfunction *clear_malfunction)
@@ -133,6 +154,10 @@ void Clear_Malfunction_Reset(Struct_Clear_Malfunction *clear_malfunction)
 
 /**
  * @brief 更新卡弹检测与反转解卡状态机。
+ *
+ * 每 1 ms 输入拨弹电流与角度，推进时持续过载才确认卡弹。
+ * 确认时记录反转目标，停用检测会结束当前解卡过程。
+ *
  * @param clear_malfunction 算法对象。
  * @param driver_current 当前原始转矩电流。
  * @param driver_angle 当前拨弹盘累计角度，单位 rad。
@@ -221,6 +246,9 @@ void Clear_Malfunction_TIM_1ms_Update(Struct_Clear_Malfunction *clear_malfunctio
 
 /**
  * @brief 判断当前是否处于反转解卡阶段。
+ *
+ * 确认卡弹和执行反转两个阶段均返回真，调用方据此切换拨弹控制目标。
+ *
  * @param clear_malfunction 算法对象。
  * @return 需要反转返回 1，否则返回 0。
  */
@@ -237,6 +265,9 @@ uint8_t Clear_Malfunction_Should_Reverse(const Struct_Clear_Malfunction *clear_m
 
 /**
  * @brief 获取反转解卡目标角度。
+ *
+ * 返回确认卡弹时的角度减去配置的反转角度，单位为 rad。仅在请求反转时使用。
+ *
  * @param clear_malfunction 算法对象。
  * @return 目标角度，单位 rad。
  */

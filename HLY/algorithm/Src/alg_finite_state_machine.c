@@ -2,7 +2,7 @@
  * @file alg_finite_state_machine.c
  * @brief 有限状态机初始化、状态切换与驻留计数实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 维护当前状态及各状态的使能标志，在状态切换时更新对应计数。
  * 周期回调累计使能状态的驻留次数，调用方负责状态转换条件与调度周期。
@@ -11,10 +11,10 @@
 #include "alg_finite_state_machine.h"
 
 /**
- * @brief 状态机初始化
+ * @brief 初始化有限状态机。
  *
- * 为有限状态机分配并重置状态数组，将所有状态标记为禁用(Status_Stage_DISABLE)并清零计时器，
- * 最后使能指定的初始状态。状态数量不能超过 STATUS_MAX。
+ * 复位状态数组中的使能标志和计数，再启用指定的初始状态。
+ * 状态数不得超过 STATUS_MAX，初始序号须小于状态数。
  *
  * @param fsm               状态机结构体指针
  * @param status_number     状态总数（不能超过 STATUS_MAX）
@@ -39,10 +39,9 @@ void Init_FSM(Struct_FSM *fsm, uint8_t status_number, uint8_t now_status_serial)
 }
 
 /**
- * @brief 获取状态机当前激活的状态序号
+ * @brief 获取状态机当前激活的状态序号。
  *
- * 返回状态机中当前处于使能状态(Status_Stage_ENABLE)的状态序号。
- * 若 fsm 为空指针则安全返回 0。
+ * 读取 Now_Status_Serial，传入空指针时返回零。
  *
  * @param fsm 状态机结构体指针
  * @return uint8_t 当前使能状态的序号，fsm 为空时返回 0
@@ -53,11 +52,9 @@ uint8_t Get_FSM_Now_Status_Serial(Struct_FSM *fsm)
 }
 
 /**
- * @brief 切换状态机的当前状态
+ * @brief 切换状态机的当前状态。
  *
- * 先将当前状态的阶段设为禁用(Status_Stage_DISABLE)并清零其计时器，
- * 再将目标状态设为使能(Status_Stage_ENABLE)，最后将 Now_Status_Serial 更新为新的状态序号。
- * 若 fsm 为空或目标序号超出范围，则安全返回不做任何操作。
+ * 停用原状态并清零其计时，再启用目标状态。目标序号越界时保持原状态。
  *
  * @param fsm                 状态机结构体指针
  * @param next_status_serial  要切换到的目标状态序号（从0开始，必须小于 Status_Number）
@@ -76,11 +73,9 @@ void Set_FSM_Status(Struct_FSM *fsm, uint8_t next_status_serial)
 }
 
 /**
- * @brief 状态机定时器周期回调：累加当前状态的运行计时
+ * @brief 累加当前状态的驻留计数。
  *
- * 每次被定时器触发时，将当前使能状态的 Count_Time 计数器加1。
- * 该计数器用于记录当前状态已运行的时间单元数，具体的业务状态转移逻辑应
- * 在本函数外部基于 Count_Time 的值进行扩展编写。
+ * 每次调用使当前状态的 Count_Time 加一，实际驻留时间取决于调用周期。
  *
  * @param fsm 状态机结构体指针
  */

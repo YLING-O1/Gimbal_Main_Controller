@@ -2,7 +2,7 @@
  * @file app_launch_system.c
  * @brief 发射系统热量限制、拨弹目标生成及卡弹处理的应用实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 组合调用 alg_heat_control、alg_heat_control_no_referee_system 和 alg_clear_malfunction。
  * 周期回调依据摩擦轮与拨弹电机状态设置拨弹目标，裁判热量通过独立接口更新。
@@ -31,6 +31,11 @@ static Struct_Slope friction_wheel_slope = {0};
 static volatile uint8_t shoot_enable = 0U;          /* 0: 发射关闭；1: 预热或开火 */
 static volatile uint8_t shoot_fire_requested = 0U;  /* 0: 停火；1: 请求供弹开火 */
 
+/**
+ * @brief 初始化发射请求、摩擦轮斜坡、热量控制和卡弹检测。
+ *
+ * 上电时关闭发射使能及供弹请求，依次配置裁判热量控制、本地估算器和拨弹解卡状态机。
+ */
 void App_Launch_System_Init(void)
 {
     shoot_enable = 0U;
@@ -79,13 +84,9 @@ void App_Launch_System_Init(void)
 /* ==================== 前台调用接口（在 App_Remote_Control 中调用） ==================== */
 
 /**
- * @brief 发射机构关闭函数（对应 SC_State == SHOOT_STOP 或整车失能）
- * @details
- *   1. 复位卡弹检测与反转解卡状态机，防止下次开火残留解卡动作；
- *   2. 拨弹盘（M2006）：目标速度与目标力矩清零，速度低于阈值后切零力矩卸力（防堵转持续发热，未停稳前主动刹停防溜弹）；
- *   3. 左右摩擦轮（M3508）：Target_Omega 置 0（同步通知热量/发射模块 friction_enabled = 0），
- *      并切到零转矩模式自由滑行停机，避免大反向电流急刹冲击电源母线；
- *   4. 清空三个电机的 PID 积分与历史状态。
+ * @brief 请求停止发射机构。
+ *
+ * 清除供弹请求和摩擦轮使能标志，具体的拨弹停转与摩擦轮滑行由周期回调处理。
  */
 void App_Shoot_Stop(void)
 {
@@ -131,8 +132,9 @@ void App_Shoot_Stop(void)
 }
 
 /**
- * @brief 发射机构预热（对应 SHOOT_READY）
- * @details 开启左右摩擦轮进入速度闭环；关闭供弹请求（不发射）。
+ * @brief 请求摩擦轮预热。
+ *
+ * 置位发射使能并清除供弹请求，由周期回调按电机在线状态更新摩擦轮目标。
  */
 void App_Shoot_Ready(void)
 {
@@ -172,9 +174,9 @@ void App_Shoot_Ready(void)
 }
 
 /**
- * @brief 发射机构开启/开火（对应 SHOOT_FIRE）
- * @details 保持左右摩擦轮高速旋转并置位开火请求；
- *          真正的转速门控、热量限频与卡弹反转由 TIM6 的 App_Launch_System_Callback() 每 1 ms 统一执行。
+ * @brief 请求启动摩擦轮并供弹。
+ *
+ * 置位使能和供弹请求，后续周期回调根据摩擦轮转速、热量余量及卡弹状态决定拨弹目标。
  */
 void App_Shoot_Fire(void)
 {
@@ -185,7 +187,10 @@ void App_Shoot_Fire(void)
 /* ==================== 拨弹盘执行与 1 ms 周期回调（在 TIM6 中调用） ==================== */
 
 /**
- * @brief 拨弹盘安全停转辅助函数（未停稳前主动刹停防溜弹，停稳后切零力矩卸力防发热）
+ * @brief 停止拨弹盘并在低速时卸力。
+ *
+ * 清零目标速度和扭矩，转速幅值大于 0.5 rad/s 时采用速度闭环制动。
+ * 降至阈值以内后切换为零扭矩模式并复位角度环和速度环。
  */
 static void App_Feeding_Disc_Stop_Motor(void)
 {
@@ -205,7 +210,10 @@ static void App_Feeding_Disc_Stop_Motor(void)
 }
 
 /**
- * @brief 根据卡弹状态设置拨弹电机的控制模式和目标（自动适配 SHOOT_FEEDING_DIR 正反转方向）
+ * @brief 根据解卡状态与供弹速度设置拨弹电机目标。
+ *
+ * 反转请求优先使用角度模式。正常供弹时按方向系数换算目标角速度（rad/s），无供弹速度时执行停转。
+ *
  * @param target_omega 非负供弹角速度幅值（rad/s），0 表示停止供弹
  */
 void App_Feeding_Disc_Set_Motor(float target_omega)
@@ -231,7 +239,9 @@ void App_Feeding_Disc_Set_Motor(float target_omega)
 }
 
 /**
- * @brief 在 TIM6（1 ms）中统一执行摩擦轮斜坡软启动与停机零力矩滑行
+ * @brief 更新两侧摩擦轮的斜坡速度目标。
+ *
+ * 使能且双轮在线时按斜坡逐步提速，否则切换至零扭矩滑行，并按两轮实际转速更新下次启动的起点。
  */
 static void App_Friction_Wheel_Slope_Update(void)
 {
@@ -288,7 +298,10 @@ static void App_Friction_Wheel_Slope_Update(void)
 }
 
 /**
- * @brief 发射系统 1 ms 周期回调（放在 TIM6 中断，位于 M2006 PID 之前）
+ * @brief 按 1 ms 周期更新发射机构目标。
+ *
+ * 在拨弹电机 PID 计算前更新摩擦轮斜坡和热量估算，依据转速就绪状态与允许弹频换算拨弹速度。
+ * 结合电机在线状态与卡弹检测结果选择正常供弹、反转或停转。
  */
 void App_Launch_System_Callback(void)
 {
@@ -396,11 +409,13 @@ void App_Launch_System_Callback(void)
 }
 
 /**
- * @brief 将新收到的裁判热量数据交给热量控制算法
+ * @brief 更新裁判系统回传的热量数据。
+ *
+ * 收到新数据后传入当前热量、热量上限和每秒冷却值，数据合法时由热量模块重新计时。
+ *
  * @param now_heat 当前枪口热量
  * @param heat_limit 热量上限
  * @param heat_cd 每秒冷却值
- * @note 只在获得一组新的有效裁判数据后调用
  */
 void App_Launch_System_Update_Referee(float now_heat, float heat_limit, float heat_cd)
 {
@@ -408,7 +423,10 @@ void App_Launch_System_Update_Referee(float now_heat, float heat_limit, float he
 }
 
 /**
- * @brief 设置是否允许使用裁判系统热量数据
+ * @brief 设置裁判热量数据的可信标志。
+ *
+ * 传入零时使用本地估算，非零时仍需通过热量模块的时效与数值检查。
+ *
  * @param trusted 非零表示允许使用，0 表示使用本地估算
  */
 void App_Launch_System_Set_Referee_Trusted(uint8_t trusted)

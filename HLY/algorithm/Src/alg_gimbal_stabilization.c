@@ -1,11 +1,11 @@
 /**
  * @file alg_gimbal_stabilization.c
- * @brief 二自由度 Yaw-Pitch 云台的视线自稳与目标指令生成
+ * @brief 二自由度 Yaw-Pitch 云台的视线自稳与目标指令生成。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
- * 单周期控制链路为：操作输入换算 -> 底盘运动补偿 -> 速度/机械限位 -> 目标角积分
- * 本模块生成角度与角速度参考值，不包含电机角度环、速度环或电流环
+ * 将操作输入与底盘运动补偿合成参考角速度，应用速度和机械角限位后积分得到目标角。
+ * 本模块提供角度与角速度参考值，电机控制环由上层调度。
  */
 #include "alg_gimbal_stabilization.h"
 
@@ -23,7 +23,10 @@
 #define GIMBAL_MIN_ABS_COS_BETA 0.1736481777f
 
 /**
- * @brief 不依赖特定 C 库 isfinite() 实现的有限数检查
+ * @brief 检查自稳输入是否为有限数。
+ *
+ * 利用自比较及浮点数范围检查排除 NaN 和正负无穷大。
+ *
  * @return value 既不是 NaN 也不是正负无穷时返回 1，否则返回 0
  */
 static uint8_t Gimbal_Is_Finite(float value)
@@ -32,7 +35,9 @@ static uint8_t Gimbal_Is_Finite(float value)
 }
 
 /**
- * @brief 计算浮点数绝对值
+ * @brief 计算浮点数绝对值。
+ *
+ * 用于比较摇杆与鼠标的输入幅值，也用于检查俯仰角余弦的大小。
  */
 static float Gimbal_Abs(float value)
 {
@@ -40,8 +45,9 @@ static float Gimbal_Abs(float value)
 }
 
 /**
- * @brief 对原始操作输入应用中心死区
- * @details 输入绝对值不超过 deadband 时返回 0；本函数不对死区外的量做重映射
+ * @brief 对原始操作输入应用中心死区。
+ *
+ * 死区内及边界上的输入归零，死区外保持原值。
  */
 static float Gimbal_Apply_Deadband(float value, float deadband)
 {
@@ -53,7 +59,9 @@ static float Gimbal_Apply_Deadband(float value, float deadband)
 }
 
 /**
- * @brief 将数值钳位到 [min_value, max_value] 闭区间
+ * @brief 将数值钳位到 [min_value, max_value] 闭区间。
+ *
+ * 区间内保留原值，越界时返回距离输入较近的边界。
  */
 static float Gimbal_Clamp(float value, float min_value, float max_value)
 {
@@ -69,7 +77,10 @@ static float Gimbal_Clamp(float value, float min_value, float max_value)
 }
 
 /**
- * @brief 对数值做关于零点对称的限幅
+ * @brief 对数值做关于零点对称的限幅。
+ *
+ * 以正的幅值上限限定正反两向角速度，未启用限幅时保留原值。
+ *
  * @note abs_limit 不大于 0 时表示关闭限幅
  */
 static float Gimbal_Clamp_Symmetric(float value, float abs_limit)
@@ -82,9 +93,10 @@ static float Gimbal_Clamp_Symmetric(float value, float abs_limit)
 }
 
 /**
- * @brief 限制单周期角度积分，避免目标角越过机械限位
+ * @brief 限制单周期角度积分，避免目标角越过机械限位。
  *
- * 如果调用本函数前目标角已经在限位外，只禁止继续向外运动，允许以已限幅的速度向安全区返回，避免把目标角瞬间钳到边界而造成突跳
+ * 根据本周期时长和剩余角度计算可用角速度，目标越界后只允许向区间内运动。
+ *
  * @param target_angle 当前保存的目标机械角，单位 rad
  * @param target_rate 本周期准备积分的目标角速度，单位 rad/s
  * @param dt 本周期时长，单位 s
@@ -123,7 +135,9 @@ static float Gimbal_Limit_Rate_By_Angle(float target_angle, float target_rate, f
 }
 
 /**
- * @brief 检查电机状态指针以及 Yaw/Pitch 机械角是否有效
+ * @brief 检查电机状态指针和两轴机械角。
+ *
+ * 仅检查目标同步所需的两个角度，角速度反馈由后续控制环使用。
  */
 static uint8_t Gimbal_Motor_State_Is_Valid(const Struct_Gimbal_Motor_State *motor_state)
 {
@@ -133,7 +147,10 @@ static uint8_t Gimbal_Motor_State_Is_Valid(const Struct_Gimbal_Motor_State *moto
 }
 
 /**
- * @brief 清零只在当前周期有效的角速度输出，保留已积分的目标角
+ * @brief 清零两轴瞬时角速度，保留已积分的目标角。
+ *
+ * 分别清零操作输入、底盘补偿和最终前馈对应的两轴角速度。
+ *
  * @note 用于初始化、重新同步和反馈失效处理，避免沿用上一周期的瞬时指令
  */
 static void Gimbal_Clear_Instant_Output(Struct_Gimbal_Control_Output *out)
@@ -147,7 +164,11 @@ static void Gimbal_Clear_Instant_Output(Struct_Gimbal_Control_Output *out)
 }
 
 /**
- * @brief 初始化云台控制句柄
+ * @brief 初始化云台自稳控制器。
+ *
+ * 保存输入增益和周期（s），默认采用基础补偿并关闭机械角限位。
+ * 首次获得有效的两轴机械角后同步目标。
+ *
  * @param controller 待初始化的自稳控制器
  * @param kx1 遥控器 Yaw 通道到角速度的比例系数
  * @param kx2 鼠标 Yaw 通道到角速度的比例系数
@@ -196,7 +217,10 @@ void Gimbal_Stabilization_Init(Struct_Gimbal_Stabilization *controller,
 }
 
 /**
- * @brief 设置遥控器和鼠标输入死区
+ * @brief 设置遥控器和鼠标输入死区。
+ *
+ * 摇杆与鼠标分别使用各自的输入单位，死区对正负两个方向同时生效。
+ *
  * @note 合法参数取绝对值；NaN/Inf 按 0 处理，即关闭对应死区
  */
 void Gimbal_Stabilization_Set_Input_Deadband(Struct_Gimbal_Stabilization *controller,
@@ -212,7 +236,10 @@ void Gimbal_Stabilization_Set_Input_Deadband(Struct_Gimbal_Stabilization *contro
 }
 
 /**
- * @brief 设置最终参考角速度的对称限幅
+ * @brief 设置最终参考角速度的对称限幅。
+ *
+ * Yaw 与 Pitch 分别配置，单位为 rad/s。操作量与补偿量相加后再限幅。
+ *
  * @note 参数非法或不大于 0 时关闭对应轴的角速度限幅
  */
 void Gimbal_Stabilization_Set_Rate_Limits(Struct_Gimbal_Stabilization *controller,
@@ -230,8 +257,11 @@ void Gimbal_Stabilization_Set_Rate_Limits(Struct_Gimbal_Stabilization *controlle
 }
 
 /**
- * @brief 设置 Yaw 目标机械角范围
- * @note 仅当 enable 非 0 且 min_angle < max_angle 时启用，否则关闭 Yaw 限位
+ * @brief 设置 Yaw 目标机械角范围。
+ *
+ * 上下限单位为 rad。仅当 enable 非零、两个边界均为有限数且下限小于上限时才启用限位。
+ *
+ * @note enable 为零时关闭该轴限位。
  */
 void Gimbal_Stabilization_Set_Yaw_Angle_Limit(Struct_Gimbal_Stabilization *controller,
                                               float min_angle, float max_angle, uint8_t enable)
@@ -255,8 +285,11 @@ void Gimbal_Stabilization_Set_Yaw_Angle_Limit(Struct_Gimbal_Stabilization *contr
 }
 
 /**
- * @brief 设置 Pitch 目标机械角范围
- * @note 仅当 enable 非 0 且 min_angle < max_angle 时启用，否则关闭 Pitch 限位
+ * @brief 设置 Pitch 目标机械角范围。
+ *
+ * 上下限单位为 rad。仅当 enable 非零、两个边界均为有限数且下限小于上限时才启用限位。
+ *
+ * @note enable 为零时关闭该轴限位。
  */
 void Gimbal_Stabilization_Set_Pitch_Angle_Limit(Struct_Gimbal_Stabilization *controller,
                                                 float min_angle, float max_angle, uint8_t enable)
@@ -280,7 +313,10 @@ void Gimbal_Stabilization_Set_Pitch_Angle_Limit(Struct_Gimbal_Stabilization *con
 }
 
 /**
- * @brief 选择基础 Yaw 补偿或二维视线稳定模式
+ * @brief 选择基础 Yaw 补偿或二维视线稳定模式。
+ *
+ * 两种模式共用 Pitch 补偿，视线稳定模式还将底盘水平角速度耦合到 Yaw 补偿。
+ *
  * @note BASIC 之外的枚举值统一按 LINE_OF_SIGHT 处理
  */
 void Gimbal_Stabilization_Set_Mode(Struct_Gimbal_Stabilization *controller,
@@ -298,8 +334,9 @@ void Gimbal_Stabilization_Set_Mode(Struct_Gimbal_Stabilization *controller,
 }
 
 /**
- * @brief 将目标角同步到当前机械角，并清除所有瞬时角速度输出
- * @details 这样可在首次使能、反馈恢复或模式切换后避免角度环指令突跳
+ * @brief 将目标角同步到当前机械角，并清除所有瞬时角速度输出。
+ *
+ * 同步成功后设置目标有效标志，首次使能、重新标零或切换模式时可调用。
  */
 void Gimbal_Stabilization_Sync_Target(Struct_Gimbal_Stabilization *controller,
                                       const Struct_Gimbal_Motor_State *motor_state)
@@ -316,8 +353,9 @@ void Gimbal_Stabilization_Sync_Target(Struct_Gimbal_Stabilization *controller,
 }
 
 /**
- * @brief 标记目标角失效，并清除当前周期的所有角速度输出
- * @note 下次收到有效电机状态时，更新函数会重新同步目标角
+ * @brief 标记目标角失效，并清除当前周期的所有角速度输出。
+ *
+ * 保留原目标角数值并清除同步标志，下次更新将以有效的机械角重新建立目标。
  */
 void Gimbal_Stabilization_Invalidate_Target(Struct_Gimbal_Stabilization *controller)
 {
@@ -331,7 +369,10 @@ void Gimbal_Stabilization_Invalidate_Target(Struct_Gimbal_Stabilization *control
 }
 
 /**
- * @brief 根据遥控器和鼠标输入计算操作手给出的电机目标角速度
+ * @brief 将摇杆和鼠标输入换算为两轴目标角速度。
+ *
+ * 分别应用死区与增益，将横向输入合成为 Yaw 指令，纵向输入合成后取反作为 Pitch 指令。
+ *
  * @param controller 自稳控制器及输出缓存
  * @param rc_input 未换算的遥控器、鼠标通道输入
  * @note 输入缺失或含 NaN/Inf 时，将两个操作目标角速度清零
@@ -368,10 +409,11 @@ void Calculate_Gimbal_Target_Omega(Struct_Gimbal_Stabilization *controller,
 }
 
 /**
- * @brief 根据底盘陀螺仪计算云台关节自稳补偿角速度
+ * @brief 根据底盘陀螺仪反馈计算两轴补偿角速度。
  *
- * 坐标约定：C 为底盘系，Yaw 绕 +Z，Pitch 绕旋转后的 +Y，枪管方向为 Pitch 系 +X
- * 底盘 IMU 数据必须已经转换到 C 系，且单位必须是 rad/s
+ * 底盘 IMU 的角速度须已转换到底盘坐标系，单位为 rad/s。Yaw 绕 +Z，Pitch 绕偏航变换后的 +Y。
+ * 基础模式抵消底盘 Z 轴角速度，视线稳定模式还根据俯仰角补偿水平角速度对 Yaw 的影响。
+ *
  * @param controller 自稳控制器及输出缓存
  * @param chassis_imu 底盘系角速度测量值
  * @param motor_state 当前 Yaw/Pitch 机械角
@@ -453,9 +495,11 @@ void Calculate_Gimbal_Compensation_Omega(Struct_Gimbal_Stabilization *controller
 }
 
 /**
- * @brief 合成最终参考角速度，并积分得到电机目标角度
+ * @brief 合成最终参考角速度，并积分得到电机目标角度。
+ *
+ * 限幅后的角速度同时用作前馈与积分输入。目标未同步或周期无效时清零前馈并暂停积分。
+ *
  * @param controller 自稳控制器及输出缓存
- * @details 操作角速度与补偿角速度相加后，依次经过有限数保护、电机能力限幅和机械角限位
  */
 void Calculate_Gimbal_Final_Control_Command(Struct_Gimbal_Stabilization *controller)
 {
@@ -509,7 +553,11 @@ void Calculate_Gimbal_Final_Control_Command(Struct_Gimbal_Stabilization *control
 }
 
 /**
- * @brief 执行一次完整的云台自稳控制更新
+ * @brief 执行一次完整的云台自稳控制更新。
+ *
+ * 依次同步机械角、处理操作输入、计算底盘补偿并积分更新目标角。
+ * 本周期时长无效时沿用原周期，机械角无效时撤销同步并返回零。
+ *
  * @param controller 自稳控制器
  * @param rc_input 本周期操作输入
  * @param chassis_imu 本周期底盘姿态角速度

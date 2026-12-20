@@ -2,7 +2,7 @@
  * @file app_control_logic.c
  * @brief 整车控制模式切换与底盘、云台目标指令生成实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 结合遥控器、键鼠和视觉反馈更新系统控制状态及目标。
  * 在策略更新中处理输入设备选择、模式切换和离线状态。
@@ -13,7 +13,9 @@
 #include <math.h>
 
 /**
- * @brief 系统状态初始化
+ * @brief 初始化整车控制状态。
+ *
+ * 默认关闭主控，选择普通功率、装甲板自瞄和云台速度模式，并复位转向与能量机关计时。
  */
 void System_State_Init(Struct_System_State* sys_state)
 {
@@ -40,8 +42,9 @@ void System_State_Init(Struct_System_State* sys_state)
 }
 
 /**
- * @brief 控制策略核心状态机与逻辑更新
- * 包含遥控器选择、键鼠宏设定、底盘运动及云台自瞄逻辑
+ * @brief 根据遥控器、键鼠和视觉反馈更新整车控制目标。
+ *
+ * 每个控制周期调用一次，内部已执行键盘策略。遥控离线、输入缺失或主控开关无效时进入失能状态。
  */
 void System_Strategy_Update(const Struct_Remote_Data* remote,
                             const Struct_Keyboard_Data* keyboard,

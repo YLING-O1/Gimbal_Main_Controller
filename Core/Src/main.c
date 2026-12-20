@@ -35,6 +35,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include "app_data_exchange.h"
 #include "app_gimbal.h"
 #include "app_IMU.h"
 #include "app_launch_system.h"
@@ -199,6 +200,7 @@ int main(void)
   App_Gimbal_Motor_Init();
   App_Launch_System_Init();
   App_Gimbal_Init();
+  App_Data_Exchange_Init();
   
   HAL_TIM_Base_Start_IT(&htim3);
   HAL_TIM_Base_Start_IT(&htim4);
@@ -219,6 +221,7 @@ int main(void)
     //                      0.0f, 2.0f);
 
     App_IMU_Data_Processing();
+    App_Data_Exchange_Send_Gimbal();
     App_Remote_Control();
     IWDG_Independent_Feed();
 

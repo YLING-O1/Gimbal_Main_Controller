@@ -1,18 +1,21 @@
 /**
  * @file alg_gimbal_compensation.c
- * @brief 云台重力矩与转动阻力前馈补偿算法
+ * @brief 云台重力矩与转动阻力前馈补偿算法。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
- * 本文件只在模型坐标系中计算补偿扭矩，不处理电机安装方向、减速比和力矩—电流换算
- * 角度、角速度、长度、质量和扭矩分别使用 rad、rad/s、m、kg 和 N*m
+ * 在模型坐标系中计算补偿扭矩，电机安装方向、减速比和扭矩到电流的换算由上层处理。
+ * 角度、角速度、长度、质量和扭矩分别使用 rad、rad/s、m、kg 和 N·m。
  */
 #include "alg_gimbal_compensation.h"
 #include <math.h>
 #include <stddef.h>
 
 /**
- * @brief 返回浮点数的符号，零输入对应零输出
+ * @brief 取角速度的符号。
+ *
+ * 阻力补偿按角速度的正负选择扭矩方向，静止时返回零。
+ *
  * @param val 待判断的数值
  * @return 正数返回 1，负数返回 -1，零返回 0
  */
@@ -24,7 +27,10 @@ static float Gimbal_Math_Sign(float val)
 }
 
 /**
- * @brief 将数值限制在 [min_value, max_value] 闭区间内
+ * @brief 将数值限制在 [min_value, max_value] 闭区间内。
+ *
+ * 用于限制阻力拟合值，越界时返回对应的上下限。
+ *
  * @note 调用者应保证 min_value 不大于 max_value
  */
 static float Gimbal_Math_Clamp(float value, float min_value, float max_value)
@@ -35,7 +41,10 @@ static float Gimbal_Math_Clamp(float value, float min_value, float max_value)
 }
 
 /**
- * @brief 判断三个浮点参数是否均为有限数，避免 NaN/Inf 进入电机前馈
+ * @brief 检查三个浮点参数是否均为有限数。
+ *
+ * 任意一项为 NaN 或无穷大时返回假，供补偿模型检查输入和系数。
+ *
  * @return 三个参数均为有限数时返回非零值，否则返回 0
  */
 static int Gimbal_Math_Is_Finite_3(float x, float y, float z)
@@ -44,10 +53,13 @@ static int Gimbal_Math_Is_Finite_3(float x, float y, float z)
 }
 
 /**
- * @brief 计算阻力幅值二次拟合曲线 T=a0+a1*w+a2*w^2
+ * @brief 按二次多项式计算阻力矩幅值。
+ *
+ * 以角速度绝对值为自变量，方向与扭矩限幅由调用方处理。
+ *
  * @param abs_omega 角速度绝对值，单位 rad/s
  * @param config 二次拟合系数配置
- * @return 尚未进行安全限幅的阻力扭矩幅值，单位 N*m
+ * @return 尚未进行安全限幅的阻力扭矩幅值，单位 N·m
  */
 static float Gimbal_Evaluate_Resistance_Polynomial(float abs_omega, const Struct_Gimbal_Resist_High_Config* config)
 {
@@ -57,11 +69,13 @@ static float Gimbal_Evaluate_Resistance_Polynomial(float abs_omega, const Struct
 }
 
 /**
- * @brief 云台简易重力补偿
- * @details 假设底盘水平，仅考虑 Pitch 轴的重力矩补偿
+ * @brief 计算水平底盘上的 Pitch 重力补偿。
+ *
+ * 将俯仰角与安装偏角相加后代入余弦模型，返回补偿扭矩（N·m）。参数无效时返回零。
+ *
  * @param pitch_angle Pitch 机械角 beta，单位 rad
  * @param config 简易重力补偿参数
- * @return Pitch 轴模型补偿扭矩，单位 N*m；输入非法时返回 0
+ * @return Pitch 轴模型补偿扭矩，单位 N·m；输入非法时返回 0
  */
 float Calculate_Gimbal_Simple_Gravity_Comp(float pitch_angle, const Struct_Gimbal_Gravity_Simple_Config* config)
 {
@@ -84,12 +98,14 @@ float Calculate_Gimbal_Simple_Gravity_Comp(float pitch_angle, const Struct_Gimba
 }
 
 /**
- * @brief 云台一般（全局）重力补偿
- * @details 考虑底盘倾角以及整车在三维空间中的姿态，分别计算Yaw和Pitch的重力矩前馈
+ * @brief 根据底盘姿态与关节角计算双轴重力补偿。
+ *
+ * 将重力投影到两轴坐标系，结合质量及力臂求取 Yaw 和 Pitch 补偿扭矩（N·m）。
+ *
  * @param chassis_imu 底盘 IMU 姿态；本算法使用其中的 Roll 和 Pitch，单位 rad
  * @param encoder 云台相对底盘的 Yaw/Pitch 机械角，单位 rad
  * @param config 负载质量、重心位置及转轴相对位置配置
- * @param output_torque 输出的 Yaw/Pitch 模型补偿扭矩，单位 N*m
+ * @param output_torque 输出的 Yaw/Pitch 模型补偿扭矩，单位 N·m
  */
 void Calculate_Gimbal_General_Gravity_Comp(const Struct_IMU_Data* chassis_imu,
                                            const Struct_Gimbal_Encoder_Data* encoder,
@@ -176,11 +192,13 @@ void Calculate_Gimbal_General_Gravity_Comp(const Struct_IMU_Data* chassis_imu,
 }
 
 /**
- * @brief 云台单轴低配版阻力补偿
- * @details 采用 t * sgn(w) 配合零点一阶连续化。常用于云台自由转动的 Yaw 轴
+ * @brief 计算带零速过渡的恒幅阻力补偿。
+ *
+ * 在连续化阈值内按角速度线性增大扭矩幅值，超过阈值后保持配置的恒定幅值。
+ *
  * @param target_omega 用于判断摩擦方向的角速度，单位 rad/s
  * @param config 恒定阻力幅值和过零连续化阈值
- * @return 与 target_omega 同向的模型补偿扭矩，单位 N*m；配置非法时返回 0
+ * @return 与 target_omega 同向的模型补偿扭矩，单位 N·m；配置非法时返回 0
  */
 float Calculate_Gimbal_Axis_Resist_Low(float target_omega, const Struct_Gimbal_Resist_Low_Config* config)
 {
@@ -213,11 +231,13 @@ float Calculate_Gimbal_Axis_Resist_Low(float target_omega, const Struct_Gimbal_R
 }
 
 /**
- * @brief 云台单轴高配版阻力补偿
- * @details 基于二次曲线 T = a0 + a1*w + a2*w^2 的阻力补偿，附带零点平滑与高速限幅
+ * @brief 按二次拟合曲线计算单轴阻力补偿。
+ *
+ * 低速段从零线性过渡，高速段取限速点的拟合值。输出限幅后按转向赋予符号。
+ *
  * @param target_omega 用于查询拟合曲线并判断摩擦方向的角速度，单位 rad/s
  * @param config 二次曲线、有效速度区间和最大补偿扭矩配置
- * @return 与 target_omega 同向的模型补偿扭矩，单位 N*m；配置非法时返回 0
+ * @return 与 target_omega 同向的模型补偿扭矩，单位 N·m；配置非法时返回 0
  */
 float Calculate_Gimbal_Axis_Resist_High(float target_omega, const Struct_Gimbal_Resist_High_Config* config)
 {

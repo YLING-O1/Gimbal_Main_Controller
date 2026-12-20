@@ -2,7 +2,7 @@
  * @file app_keyboard_control.c
  * @brief 键盘组合键状态切换与底盘运动、发射参数生成实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 根据按键状态切换功率、跟随和自瞄目标模式，生成底盘速度与发射阈值。
  * 提供状态初始化入口，策略更新按 1 ms 周期维护能量机关模式计时。
@@ -12,9 +12,9 @@
 #include "app_control_logic.h"
 
 /**
- * @brief 系统状态初始化，配置默认状态
+ * @brief 初始化键盘策略使用的系统状态。
  *
- * 对功率、超级电容、裁判系统、目标识别等功能设定默认值
+ * 调用 System_State_Init 统一设置默认值，独立使用键盘策略前需由上层选定有效主控模式。
  *
  * @param sys_state 系统综合状态结构体指针
  */
@@ -24,9 +24,10 @@ void Keyboard_System_State_Init(Struct_System_State* sys_state)
 }
 
 /**
- * @brief 键鼠控制策略核心状态机与逻辑更新
+ * @brief 根据按键状态更新底盘运动目标和发射参数。
  *
- * 将键鼠输入转化为底盘、云台、发射机构的控制目标指令
+ * 处理组合键、功率模式与自瞄模式切换，按 1 ms 周期维护能量机关计时。
+ * 整车策略已调用本接口，同一周期无需重复处理按键。
  *
  * @param keyboard      键鼠输入数据结构体 (包含按键按下 PRESSED 和按住 HOLD 的状态)
  * @param sys_state     系统综合状态结构体指针 (需持续维持状态)

@@ -2,7 +2,7 @@
  * @file alg_rotation_matrix.c
  * @brief 旋转矩阵构造、坐标变换与坡面姿态计算实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 根据 IMU 姿态和云台编码器角度计算底盘及云台旋转关系，并提供矩阵基础运算。
  * 旋转角使用 rad，矩阵存储动态分配，使用结束后应释放对应矩阵。
@@ -13,9 +13,11 @@
 #include <math.h>
 
 /**
- * @brief 创建一个指定行数和列数的矩阵
+ * @brief 创建一个指定行数和列数的矩阵。
  *
- * @param rows 行数  
+ * 按行连续分配并清零浮点数组，调用方使用结束后应调用 Free_Matrix。
+ *
+ * @param rows 行数
  * @param cols 列数
  * @return Struct_Matrix 创建的矩阵
  */
@@ -29,7 +31,9 @@ Struct_Matrix Create_Matrix(int rows, int cols)
 }
 
 /**
- * @brief 释放矩阵的内存
+ * @brief 释放矩阵的内存。
+ *
+ * 释放数据区，将数据指针置空并清零行列数。传入的矩阵对象本身须有效。
  *
  * @param matrix 要释放的矩阵
  */
@@ -45,7 +49,9 @@ void Free_Matrix(Struct_Matrix *matrix)
 }
 
 /**
- * @brief 二维坐标系的旋转矩阵
+ * @brief 构造二维平面旋转矩阵。
+ *
+ * 旋转角 alpha 使用 rad，返回按行存储的 2×2 矩阵。
  *
  * @param alpha 旋转角度（弧度制）
  * @return Struct_Matrix 2x2的旋转矩阵
@@ -63,7 +69,9 @@ Struct_Matrix Calculate_2D_Rotation_Matrix(float alpha)
 }
 
 /**
- * @brief 三维空间下 Z轴/Yaw 旋转矩阵
+ * @brief 构造绕 Z 轴的偏航旋转矩阵。
+ *
+ * 输入角 alpha 使用 rad，返回的 3×3 矩阵保持 Z 分量不变。
  *
  * @param alpha Yaw旋转角度（弧度制）
  * @return Struct_Matrix 3x3的旋转矩阵
@@ -88,7 +96,9 @@ Struct_Matrix Calculate_3D_Yaw_Matrix(float alpha)
 }
 
 /**
- * @brief 三维空间下 Y轴/Pitch 旋转矩阵
+ * @brief 构造绕 Y 轴的俯仰旋转矩阵。
+ *
+ * 输入角 beta 使用 rad，返回的 3×3 矩阵保持 Y 分量不变。
  *
  * @param beta Pitch旋转角度（弧度制）
  * @return Struct_Matrix 3x3的旋转矩阵
@@ -113,7 +123,9 @@ Struct_Matrix Calculate_3D_Pitch_Matrix(float beta)
 }
 
 /**
- * @brief 三维空间下 X轴/Roll 旋转矩阵
+ * @brief 构造绕 X 轴的横滚旋转矩阵。
+ *
+ * 输入角 theta 使用 rad，返回的 3×3 矩阵保持 X 分量不变。
  *
  * @param theta Roll旋转角度（弧度制）
  * @return Struct_Matrix 3x3的旋转矩阵
@@ -138,7 +150,9 @@ Struct_Matrix Calculate_3D_Roll_Matrix(float theta)
 }
 
 /**
- * @brief 外旋矩阵：按照 Z-Y-X 顺序绕世界坐标系旋转
+ * @brief 按固定轴 Z、Y、X 的顺序构造外旋矩阵。
+ *
+ * 三个角度均使用 rad，对列向量的组合变换为 Rx(theta) · Ry(beta) · Rz(alpha)。
  *
  * @param alpha 绕Z轴旋转的角度（弧度制）
  * @param beta  绕Y轴旋转的角度（弧度制）
@@ -169,7 +183,9 @@ Struct_Matrix Calculate_Extrinsic_Rotation_Matrix(float alpha, float beta, float
 }
 
 /**
- * @brief 内旋矩阵：按照 Yaw-Pitch-Roll 顺序绕物体坐标系旋转
+ * @brief 按随动轴偏航、俯仰、横滚的顺序构造内旋矩阵。
+ *
+ * 三个角度均使用 rad，矩阵乘积为 Rz(alpha) · Ry(beta) · Rx(theta)。
  *
  * @param alpha Yaw旋转角度（弧度制）
  * @param beta  Pitch旋转角度（弧度制）
@@ -200,7 +216,9 @@ Struct_Matrix Calculate_Intrinsic_Rotation_Matrix(float alpha, float beta, float
 }
 
 /**
- * @brief 根据IMU数据获取底盘旋转矩阵
+ * @brief 由底盘 IMU 欧拉角构造旋转矩阵。
+ *
+ * 依次读取 Yaw、Pitch 和 Roll（rad），按内旋约定生成 3×3 矩阵。
  *
  * @param imu_data IMU数据结构体
  * @return Struct_Matrix 底盘旋转矩阵
@@ -211,7 +229,9 @@ Struct_Matrix Get_Chassis_Rotation_Matrix(Struct_IMU_Data* imu_data)
 }
 
 /**
- * @brief 根据底盘IMU数据计算斜坡的倾角 (Pitch)
+ * @brief 根据底盘姿态求坡面倾角。
+ *
+ * 取旋转矩阵第三列，用水平投影长度的相反数和竖直分量计算倾角（rad）。
  *
  * @param imu_data 底盘IMU数据结构体
  * @return float 斜坡的倾角（弧度制）
@@ -237,7 +257,9 @@ float Get_Slope_Pitch(Struct_IMU_Data* imu_data)
 }
 
 /**
- * @brief 根据底盘IMU数据计算斜坡的朝向 (Yaw)
+ * @brief 根据底盘姿态求坡面朝向。
+ *
+ * 通过坡面倾角和底盘 Z 轴的水平投影计算方位角（rad），倾角正弦接近零时返回零。
  *
  * @param imu_data 底盘IMU数据结构体
  * @return float 斜坡的朝向（弧度制）
@@ -279,7 +301,9 @@ float Get_Slope_Yaw(Struct_IMU_Data* imu_data)
 }
 
 /**
- * @brief 计算底盘在斜坡上的相对朝向 (alpha_C - alpha_S)
+ * @brief 计算底盘相对坡面的偏航角。
+ *
+ * 从底盘偏航角中减去坡面朝向，结果以 rad 表示，保留原始角差。
  *
  * @param imu_data 底盘IMU数据结构体
  * @return float 底盘在斜坡上的相对朝向（弧度制）
@@ -297,7 +321,9 @@ float Get_Chassis_Yaw_Relative_To_Slope(Struct_IMU_Data* imu_data)
 }
 
 /**
- * @brief 矩阵乘法 C = A * B
+ * @brief 计算矩阵乘积 A × B。
+ *
+ * 结果使用独立存储。A 的列数与 B 的行数不相等时返回 0×0 矩阵。
  *
  * @param A 左矩阵
  * @param B 右矩阵
@@ -331,7 +357,9 @@ Struct_Matrix Multiply_Matrix(Struct_Matrix A, Struct_Matrix B)
 }
 
 /**
- * @brief 根据底盘IMU和云台电机编码器角度，计算云台的全局旋转矩阵
+ * @brief 由底盘姿态和云台编码器角度计算云台全局旋转矩阵。
+ *
+ * 底盘旋转矩阵右乘云台相对旋转矩阵，云台相对横滚角取零。
  *
  * @param imu_data     底盘IMU数据结构体指针
  * @param encoder_data 云台电机编码器数据结构体指针
@@ -360,7 +388,9 @@ Struct_Matrix Get_Gimbal_Rotation_Matrix(Struct_IMU_Data* imu_data, Struct_Gimba
 }
 
 /**
- * @brief 矩阵转置辅助函数(云台逆向投影需用到)
+ * @brief 生成输入矩阵的转置。
+ *
+ * 交换行列并将元素写入新矩阵，原矩阵仍由调用方管理。
  */
 Struct_Matrix Helper_Transpose_Matrix(Struct_Matrix mat)
 {
@@ -376,7 +406,9 @@ Struct_Matrix Helper_Transpose_Matrix(Struct_Matrix mat)
 }
 
 /**
- * @brief 三维向量叉乘计算 c = a x b
+ * @brief 计算两个三维列向量的叉积。
+ *
+ * 按 a × b 的顺序返回 3×1 列向量，任一输入维度不符时返回零向量。
  */
 Struct_Matrix Helper_Cross_Product(Struct_Matrix a, Struct_Matrix b)
 {

@@ -2,7 +2,7 @@
  * @file alg_gimbal_with_IMU.c
  * @brief 双 IMU 角速度解耦与云台角度、速度串级 PID 控制实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 结合底盘和云台角速度及编码器角度，计算 Yaw、Pitch 电机相对转动角速度。
  * 复用 alg_PID 完成串级计算并叠加速度与电流前馈，控制输出由上层交给电机。
@@ -11,7 +11,9 @@
 #include "alg_gimbal_with_IMU.h"
 
 /**
- * @brief 初始化云台控制器参数及变量
+ * @brief 清零云台两轴反馈、前馈与输出电流。
+ *
+ * 本接口保留角度环和速度环的 PID 参数，调用方需单独配置各控制环。
  *
  * @param gimbal 云台控制器结构体指针
  */
@@ -33,15 +35,15 @@ void Gimbal_Controller_Init(Struct_Gimbal_Controller *gimbal)
 }
 
 /**
- * @brief 结合底盘与云台陀螺仪，计算云台 Yaw 和 Pitch 电机的实际真实角速度
+ * @brief 根据双 IMU 和编码器解算两轴相对角速度。
  *
- * 消除由于底盘运动带来的耦合角速度，提取电机真实旋转速度
+ * 将底盘与云台角速度投影到关节轴，扣除底盘运动后通过两个输出指针返回结果（rad/s）。
  *
  * @param chassis_imu 底盘IMU数据指针
  * @param gimbal_imu 云台IMU(Pitch端)数据指针
  * @param encoder_data 云台电机编码器数据指针 (提供alpha, beta角度)
- * @param yaw_omega 结算出的 Yaw 轴真实角速度指针 (对应 alpha_dot)
- * @param pitch_omega 结算出的 Pitch 轴真实角速度指针 (对应 beta_dot)
+ * @param yaw_omega 解算出的 Yaw 轴真实角速度指针 (对应 alpha_dot)
+ * @param pitch_omega 解算出的 Pitch 轴真实角速度指针 (对应 beta_dot)
  */
 void Calculate_Gimbal_Motor_Omega(Struct_IMU_Data *chassis_imu, Struct_IMU_Data *gimbal_imu,
                                   Struct_Gimbal_Encoder_Data *encoder_data, float *yaw_omega, float *pitch_omega)
@@ -68,9 +70,9 @@ void Calculate_Gimbal_Motor_Omega(Struct_IMU_Data *chassis_imu, Struct_IMU_Data 
 }
 
 /**
- * @brief 云台串级PID控制循环
+ * @brief 更新 Yaw 与 Pitch 串级 PID 输出。
  *
- * Target_Angle -> [角度环PID] -> Target_Omega (+ 前馈) -> [速度环PID] -> Target_Current (+ 前馈) -> Output_Current
+ * 调用前写入两轴角速度反馈。角度环输出叠加速度前馈，速度环输出叠加电流前馈。
  *
  * @param gimbal 云台控制器结构体指针
  * @param target_yaw_angle Yaw轴目标绝对角度

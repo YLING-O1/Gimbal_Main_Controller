@@ -2,7 +2,7 @@
  * @file alg_filter.c
  * @brief Fourier 卷积滤波与标量 Kalman 递推滤波实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 负责 Fourier 滤波系数生成、采样缓冲更新和卷积计算，以及 Kalman 增益与估计值更新。
  * 调用方先设置当前采样值再执行计算；Fourier 采样频率应与实际更新周期一致。
@@ -12,10 +12,9 @@
 
 /* 私有数学辅助函数 */
 /**
- * @brief 归一化 sinc 函数 sin(x)/x 的本地实现
+ * @brief 计算滤波系数所需的 sinc 函数。
  *
- * 用于 Fourier 滤波器系统函数的频域采样计算。
- * 当 x 接近 0 时返回极限值 1.0，避免除零错误。
+ * 按 sin(x)/x 计算，输入绝对值小于 1e-6 时取极限值 1。
  *
  * @param x 输入值（通常为归一化频率与滤波器半阶数的乘积）
  * @return static float sinc(x) 的值，范围约在 [-0.217, 1.0] 之间
@@ -27,10 +26,9 @@ static float Math_Sinc_C(float x)
 }
 
 /**
- * @brief 将浮点数值约束在指定范围内（原地修改）
+ * @brief 将浮点数值约束在指定范围内（原地修改）。
  *
- * 若 *val 小于 min_val 则置为 min_val，若大于 max_val 则置为 max_val，
- * 若在范围内则不做修改。用于滤波器输入信号的限幅保护。
+ * 把采样值限制在指定区间内，结果写回原地址。
  *
  * @param val     待约束值的指针
  * @param min_val 下限值
@@ -43,7 +41,10 @@ static void Math_Constrain_C(float *val, float min_val, float max_val)
 }
 
 /**
- * @brief 初始化Fourier滤波器
+ * @brief 初始化 Fourier 滤波器。
+ *
+ * 按采样频率及截止频率（Hz）计算卷积系数，分配两个长度为 order + 1 的数组。
+ * 同一对象重新初始化前应先释放旧缓冲区。
  */
 void Init_Filter_Fourier(Struct_Filter_Fourier *filter, uint32_t order, float constrain_low, float constrain_high,
                          Enum_Filter_Fourier_Type type, float freq_low, float freq_high, float sampling_freq)
@@ -103,7 +104,9 @@ void Init_Filter_Fourier(Struct_Filter_Fourier *filter, uint32_t order, float co
 }
 
 /**
- * @brief 释放Fourier滤波器内存
+ * @brief 释放 Fourier 滤波器的动态存储。
+ *
+ * 释放系数和采样数组并将两个指针置空，再次采样前需重新初始化。
  */
 void Free_Filter_Fourier(Struct_Filter_Fourier *filter)
 {
@@ -117,9 +120,9 @@ void Free_Filter_Fourier(Struct_Filter_Fourier *filter)
 }
 
 /**
- * @brief 获取 Fourier 滤波器当前的卷积输出值
+ * @brief 读取 Fourier 滤波器的卷积输出。
  *
- * 返回最近一次 Filter_Fourier_TIM_Calculate_PeriodElapsedCallback 计算得到的滤波结果。
+ * 读取最近一次卷积结果，未传入滤波器对象时返回零。
  *
  * @param filter Fourier 滤波器结构体指针
  * @return float 滤波后的输出值，filter 为空时返回 0.0
@@ -130,10 +133,9 @@ float Get_Filter_Fourier_Out(Struct_Filter_Fourier *filter)
 }
 
 /**
- * @brief 向 Fourier 滤波器输入一个当前采样值
+ * @brief 向 Fourier 滤波器写入当前采样值。
  *
- * 将当前测量值写入环形缓冲区 Input_Signal 的当前位置，并对信号进行限幅约束。
- * 写入后采样指针 Signal_Flag 递增，到达缓冲区末尾时自动回绕至起始位置。
+ * 上下限不全为零时先对输入限幅，再写入环形缓冲区。写入位置到达末尾后回到起点。
  *
  * @param filter Fourier 滤波器结构体指针
  * @param now    当前输入的采样值
@@ -155,12 +157,9 @@ void Set_Filter_Fourier_Now(Struct_Filter_Fourier *filter, float now)
 }
 
 /**
- * @brief Fourier 滤波器定时卷积计算回调
+ * @brief 按采样周期执行一次 FIR 卷积。
  *
- * 在每次定时器周期到达时执行 FIR 卷积运算：
- * 将系统函数 System_Function（即滤波器系数 h[0..N]）与环形缓冲区内存储的
- * 输入信号 Input_Signal 进行逐点乘加，结果写入 filter->Out。
- * 卷积采用循环移位索引，保证因果系统在离散时间域的正确滤波。
+ * 以环形缓冲区的下一写入位置为起点，按系数顺序累加乘积并更新 Out。
  *
  * @param filter Fourier 滤波器结构体指针
  */
@@ -177,7 +176,9 @@ void Filter_Fourier_TIM_Calculate_PeriodElapsedCallback(Struct_Filter_Fourier *f
 }
 
 /**
- * @brief 初始化Kalman滤波器
+ * @brief 初始化标量 Kalman 滤波器。
+ *
+ * 保存测量误差、初始测量值和估计误差，增益与输出从零开始。
  */
 void Init_Filter_Kalman(Struct_Filter_Kalman *filter, float error_measure, float now, float error_estimate)
 {
@@ -190,10 +191,9 @@ void Init_Filter_Kalman(Struct_Filter_Kalman *filter, float error_measure, float
 }
 
 /**
- * @brief 获取 Kalman 滤波器当前的最优估计输出值
+ * @brief 读取 Kalman 滤波器的估计值。
  *
- * 返回最近一次 Filter_Kalman_TIM_Calculate_PeriodElapsedCallback 计算得到的
- * 状态估计结果。
+ * 返回最近一次递推得到的估计值，空指针时返回零。
  *
  * @param filter Kalman 滤波器结构体指针
  * @return float 最优估计值，filter 为空时返回 0.0
@@ -204,10 +204,9 @@ float Get_Filter_Kalman_Out(Struct_Filter_Kalman *filter)
 }
 
 /**
- * @brief 向 Kalman 滤波器输入当前测量值
+ * @brief 写入 Kalman 滤波器的当前测量值。
  *
- * 将最新的传感器测量值写入滤波器内部状态 Now，
- * 该值将在下一次滤波计算回调中被用于更新最优估计。
+ * 仅保存测量值，调用周期计算函数后才会更新估计值。
  *
  * @param filter Kalman 滤波器结构体指针
  * @param now    当前测量值
@@ -218,14 +217,12 @@ void Set_Filter_Kalman_Now(Struct_Filter_Kalman *filter, float now)
 }
 
 /**
- * @brief Kalman 滤波器定时更新回调：执行一步预测-更新迭代
+ * @brief 执行一次标量 Kalman 滤波更新。
  *
- * 按一维 Kalman 滤波公式执行一次完整的递推更新：
- * 1. 计算 Kalman 增益 K = Error_Estimate / (Error_Estimate + Error_Measure)
- * 2. 更新最优估计 Out = Out + K * (Now - Out)
- * 3. 更新估计误差 Error_Estimate = (1 - K) * Error_Estimate
- *
- * 本函数应在定时器周期到达时被调用以持续追踪传感器信号。
+ * 根据估计误差与测量误差计算增益，再用当前测量值修正输出并更新估计误差。
+ * 1. Kalman_Gain = Error_Estimate / (Error_Estimate + Error_Measure)
+ * 2. Out = Out + Kalman_Gain * (Now - Out)
+ * 3. Error_Estimate = (1 - Kalman_Gain) * Error_Estimate
  *
  * @param filter Kalman 滤波器结构体指针
  */

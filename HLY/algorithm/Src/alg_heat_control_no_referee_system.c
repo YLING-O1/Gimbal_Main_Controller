@@ -2,7 +2,7 @@
  * @file alg_heat_control_no_referee_system.c
  * @brief 利用摩擦轮电流检测发弹并累计、冷却本地热量的实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 结合摩擦轮转速与电流阈值更新检测状态，确认发弹后增加计数和估算热量。
  * 周期更新间隔为 1 ms，估算结果可作为 alg_heat_control 的后备热量输入。
@@ -15,6 +15,9 @@
 
 /**
  * @brief 计算浮点数绝对值。
+ *
+ * 取角速度或电流的幅值，便于比较旋转方向相反的两个摩擦轮。
+ *
  * @param value 输入值。
  * @return 输入值的非负绝对值。
  */
@@ -25,6 +28,9 @@ static float Heat_Control_No_Referee_Abs(float value)
 
 /**
  * @brief 返回两个浮点数中的较大值。
+ *
+ * 用于将冷却后的热量下限设为零，并选出两侧较大的电流幅值。
+ *
  * @param a 第一个输入值。
  * @param b 第二个输入值。
  * @return 较大值。
@@ -36,6 +42,9 @@ static float Heat_Control_No_Referee_Max(float a, float b)
 
 /**
  * @brief 将浮点数限制到指定闭区间。
+ *
+ * 手动校准热量时，将输入限制在零与配置的热量上限之间。
+ *
  * @param value 待限制数值。
  * @param minimum 最小值。
  * @param maximum 最大值。
@@ -58,6 +67,9 @@ static float Heat_Control_No_Referee_Clamp(float value,
 
 /**
  * @brief 判断浮点数是否为有限的非负数。
+ *
+ * 允许冷却速率等参数为零，拒绝负数和非有限值。
+ *
  * @param value 待检查数值。
  * @return 合法返回 1，否则返回 0。
  */
@@ -69,6 +81,9 @@ static uint8_t Heat_Control_No_Referee_Is_Finite_Nonnegative(float value)
 
 /**
  * @brief 判断浮点数是否为有限的正数。
+ *
+ * 单发热量、热量上限等参数必须大于零且为有限数。
+ *
  * @param value 待检查数值。
  * @return 合法返回 1，否则返回 0。
  */
@@ -81,6 +96,9 @@ static uint8_t Heat_Control_No_Referee_Is_Finite_Positive(float value)
 
 /**
  * @brief 对 32 位无符号计数器执行饱和加一。
+ *
+ * 检测计时和累计发弹次数达到 UINT32_MAX 后保持该值。
+ *
  * @param value 当前计数值。
  * @return 加一结果；达到上限后保持 UINT32_MAX。
  */
@@ -91,6 +109,9 @@ static uint32_t Heat_Control_No_Referee_Saturating_Increment(uint32_t value)
 
 /**
  * @brief 检查无裁判热量估算配置是否合法。
+ *
+ * 校验热量与转速参数、电流高低阈值的次序以及非零的确认时长。
+ *
  * @param config 待检查配置。
  * @return 合法返回 1，否则返回 0。
  */
@@ -118,6 +139,9 @@ static uint8_t Heat_Control_No_Referee_Config_Is_Valid(
 
 /**
  * @brief 判断两个摩擦轮是否都达到发弹检测速度。
+ *
+ * 摩擦轮必须已使能，左右两侧的角速度绝对值都须达到就绪阈值。
+ *
  * @param estimator 算法对象。
  * @param left_omega 左摩擦轮角速度。
  * @param right_omega 右摩擦轮角速度。
@@ -139,7 +163,10 @@ static uint8_t Heat_Control_No_Referee_Friction_Is_Ready(
 }
 
 /**
- * @brief 写入无裁判系统热量估算默认参数。
+ * @brief 设置本地热量估算器的默认参数。
+ *
+ * 设置单发热量、冷却参数、摩擦轮就绪转速、电流阈值及检测时序。
+ *
  * @param config 待填写配置。
  */
 void Heat_Control_No_Referee_Default_Config(
@@ -162,6 +189,9 @@ void Heat_Control_No_Referee_Default_Config(
 
 /**
  * @brief 初始化无裁判系统热量估算器。
+ *
+ * 配置为空时使用默认参数，校验通过后从摩擦轮停转状态开始检测。
+ *
  * @param estimator 算法对象。
  * @param config 用户配置或 NULL。
  * @return 成功返回 1，失败返回 0。
@@ -195,6 +225,9 @@ uint8_t Heat_Control_No_Referee_Init(
 
 /**
  * @brief 复位无裁判系统发弹检测状态与估算热量。
+ *
+ * 保留配置，清零检测计时、累计发弹次数、发弹脉冲和估算热量。
+ *
  * @param estimator 已初始化算法对象。
  */
 void Heat_Control_No_Referee_Reset(
@@ -214,6 +247,9 @@ void Heat_Control_No_Referee_Reset(
 
 /**
  * @brief 手动写入本地估算热量。
+ *
+ * 忽略负数和非有限值，超过配置上限的有效输入按上限写入。
+ *
  * @param estimator 算法对象。
  * @param estimated_heat 新估算热量。
  */
@@ -233,6 +269,10 @@ void Heat_Control_No_Referee_Set_Estimated_Heat(
 
 /**
  * @brief 更新冷却计算和摩擦轮电流发弹检测状态机。
+ *
+ * 每 1 ms 先扣除冷却量，再用两轮中较大的电流幅值判断发弹。
+ * 确认后仅置位一拍发弹脉冲，等待电流回落并满足复位时长后再检测。
+ *
  * @param estimator 算法对象。
  * @param left_omega 左摩擦轮角速度。
  * @param right_omega 右摩擦轮角速度。
@@ -340,6 +380,9 @@ void Heat_Control_No_Referee_TIM_1ms_Update(
 
 /**
  * @brief 获取当前本地估算热量。
+ *
+ * 读取最近一次更新或校准后的热量，空指针或未初始化时返回零。
+ *
  * @param estimator 算法对象。
  * @return 当前估算热量。
  */

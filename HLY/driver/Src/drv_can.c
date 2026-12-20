@@ -1,11 +1,11 @@
 /**
  * @file drv_can.c
- * @brief STM32G474 FDCAN 经典 CAN 标准帧与扩展帧通信与电机报文管理实现。
+ * @brief STM32G474 FDCAN 经典 CAN 帧收发与电机报文管理。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
- * 管理各 FDCAN 总线的收发对象，按报文 ID 类型配置过滤并收发经典 CAN 数据帧。
- * 完成接收回调分发、电机指令发送槽分配以及分组报文的周期发送。
+ * 配置接收过滤器并分发 FIFO0 和 FIFO1 收到的消息，支持标准帧与扩展帧发送。
+ * 为电机分配分组控制报文中的发送槽，周期回调提交 FDCAN2 的 0x1FF 报文。
  */
 
 
@@ -37,7 +37,9 @@ uint8_t CAN3_0x1FE_Tx_Data[8];
 uint8_t CAN3_0x2FE_Tx_Data[8];
 
 /**
- * @brief 分配CAN发送缓冲区
+ * @brief 定位电机在分组 CAN 报文中的发送槽。
+ *
+ * 按总线和电机 ID 返回静态缓冲区中对应的两个字节，未匹配时返回空指针。
  *
  * @param hfdcan CAN编号
  * @param Motor_ID CAN ID
@@ -239,7 +241,9 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
 }
 
 /**
- * @brief 初始化FDCAN总线
+ * @brief 启动 FDCAN 并启用接收通知。
+ *
+ * 为 FDCAN2 或 FDCAN3 保存接收回调、设置过滤规则，并开启 FIFO0 和 FIFO1 新消息中断。
  *
  * @param hfdcan FDCAN句柄
  * @param Callback_Function 处理回调函数
@@ -275,7 +279,7 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
     {
         FDCAN3_Manage_Object.FDCAN_Handler = hfdcan;
         FDCAN3_Manage_Object.Callback_Function = Callback_Function;
-        FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x200U, 0x7F0U);
+        FDCAN_Filter_Mask_Config(&hfdcan3, 0, FDCAN_FILTER_TO_RXFIFO0, 0x100U, 0x7F0U);
         FDCAN_Filter_Mask_Config(&hfdcan3, 1, FDCAN_FILTER_TO_RXFIFO1, 0x000U, 0x000U);
         HAL_FDCAN_ConfigGlobalFilter(hfdcan,
                                      FDCAN_ACCEPT_IN_RX_FIFO0,
@@ -293,7 +297,9 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
 }
 
 /**
- * @brief 配置FDCAN的滤波器(掩码模式)
+ * @brief 配置 FDCAN 标准帧掩码过滤器
+ *
+ * 按指定索引写入匹配 ID 和掩码，接收去向由 filter_config 选择。
  *
  * @param hfdcan FDCAN句柄
  * @param filter_index 滤波器编号
@@ -319,7 +325,10 @@ void FDCAN_Filter_Mask_Config(FDCAN_HandleTypeDef *hfdcan, uint32_t filter_index
 }
 
 /**
- * @brief 发送 8 字节经典 CAN 标准帧或扩展帧
+ * @brief 发送 8 字节经典 CAN 标准帧或扩展帧。
+ *
+ * 校验标识符类型和取值范围后将数据加入发送队列，调用方须提供至少 8 字节的有效数据。
+ *
  * @param hfdcan 已初始化并启动的 FDCAN 句柄
  * @param ID 标准帧范围 0~0x7FF，扩展帧范围 0~0x1FFFFFFF
  * @param IdType FDCAN_STANDARD_ID 或 FDCAN_EXTENDED_ID
@@ -372,8 +381,9 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
 }
 
 /**
- * @brief FDCAN的TIM定时器中断发送回调函数
+ * @brief 周期发送 FDCAN2 的 0x1FF 电机控制帧。
  *
+ * 将 CAN2_0x1FF_Tx_Data 中的 8 字节作为标准帧提交，调用前应先更新对应电机的发送槽。
  */
 void FDCAN_TIM_PeriodElapsedCallback(void)
 {
@@ -381,9 +391,12 @@ void FDCAN_TIM_PeriodElapsedCallback(void)
 }
 
 /**
- * @brief HAL库FDCAN接收FIFO0中断
+ * @brief 处理 FDCAN 接收 FIFO0 的新消息中断。
  *
- * @param hfdcan FDCAN编号
+ * 按总线实例读取一帧，读取成功且已注册回调时，将管理对象中的接收缓冲区交给回调。
+ *
+ * @param hfdcan 触发中断的 FDCAN 句柄。
+ * @param RxFifo0ITs FIFO0 中断标志。
  */
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
@@ -431,10 +444,12 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 }
 
 /**
- * @brief HAL库CAN接收FIFO1中断
+ * @brief 处理 FDCAN 接收 FIFO1 的新消息中断。
  *
- * @param hfdcan FDCAN编号
- * @param RxFifo1ITs
+ * 检查 FIFO1 的新消息标志，读取成功后将帧头和数据交给对应总线的接收回调。
+ *
+ * @param hfdcan 触发中断的 FDCAN 句柄。
+ * @param RxFifo1ITs FIFO1 中断标志。
  */
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 {

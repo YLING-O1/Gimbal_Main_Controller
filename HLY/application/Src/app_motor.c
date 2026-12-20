@@ -1,11 +1,11 @@
 /**
  * @file app_motor.c
- * @brief 发射机构与云台电机初始化、CAN 反馈分发和周期控制实现。
+ * @brief 发射机构与云台电机的初始化、反馈分发和目标设置。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
- * 管理 CAN2 上的 M3508、M2006 和 RS05 电机对象，设置目标并更新反馈变量。
- * 在 TIM6 周期回调中执行在线检测、PID 计算及 CAN 报文发送。
+ * 在 FDCAN2 上管理两台 M3508、一台 M2006 和两台 RS05，按帧类型及电机 ID 更新反馈。
+ * 目标设置接口写入角度和角速度，周期控制任务负责后续计算与发送。
  */
 
 #include "stm32g4xx_hal.h"
@@ -38,6 +38,11 @@ float Gimbal_Pitch_Motor_Torque = 0.0f;
 float Gimbal_Pitch_Motor_Omega = 0.0f;
 float Gimbal_Pitch_Motor_Angle = 0.0f;
 
+/**
+ * @brief 在 RS05 初始化期间等待 FDCAN 发送槽。
+ *
+ * 检测到空闲槽或等待达到 5 ms 时退出，超时退出后仍由后续发送接口处理入队结果。
+ */
 static void RS05_Init_Wait_TxSlot(FDCAN_HandleTypeDef *hfdcan)
 {
     uint32_t start = HAL_GetTick();
@@ -50,6 +55,11 @@ static void RS05_Init_Wait_TxSlot(FDCAN_HandleTypeDef *hfdcan)
     }
 }
 
+/**
+ * @brief 对云台电流指令做对称限幅。
+ *
+ * 输入和上限单位为 A，abs_max 应为非负有限值。电流指令为 NaN 或无穷大时返回零。
+ */
 float Gimbal_Clamp_Current(float value, float abs_max)
 {
     if (!isfinite(value))
@@ -67,6 +77,12 @@ float Gimbal_Clamp_Current(float value, float abs_max)
     return value;
 }
 
+/**
+ * @brief 初始化 FDCAN2、发射机构电机与双轴云台电机。
+ *
+ * 注册反馈回调，配置两侧摩擦轮、拨弹盘和双轴 RS05 的 PID，再向 RS05 请求电流模式和使能。
+ * 初始化包含阻塞延时，应在系统节拍正常运行的前台执行。
+ */
 void App_Gimbal_Motor_Init(void)
 {
     CAN_Init(&hfdcan2, App_Gimbal_Motor_Callback);
@@ -133,6 +149,11 @@ void App_Gimbal_Motor_Init(void)
     HAL_Delay(2);
 }
 
+/**
+ * @brief 分发 FDCAN2 电机反馈并更新应用层缓存。
+ *
+ * 按标准帧 ID 区分两侧摩擦轮与拨弹盘，按扩展帧中的主机和电机 ID 区分两轴 RS05。
+ */
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
 {
     if (Rx_Buffer->Header.RxFrameType != FDCAN_DATA_FRAME || Rx_Buffer->Header.DataLength != FDCAN_DLC_BYTES_8)
@@ -190,6 +211,12 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
     }
 }
 
+/**
+ * @brief 写入发射机构和手动云台的电机目标。
+ *
+ * 设置两侧摩擦轮、拨弹盘及 Yaw 的目标角速度（rad/s）和 Pitch 目标角（rad）。
+ * 当前实现未使用 gimbal_yaw_motor_angle，电机计算与发送由周期任务处理。
+ */
 void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
                           float  friction_wheel_motor_right_target_omega,
                           float feeding_disc_motor_target_omega,

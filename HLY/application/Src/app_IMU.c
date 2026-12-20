@@ -1,8 +1,11 @@
 /**
-* @file app_IMU.c
+ * @file app_IMU.c
  * @brief BMI088 加热电阻恒温控制与云台六轴姿态解算的应用层入口。
  * @author YLING
- * @date 2026/11/20
+ * @date 2026/12/20
+ *
+ * 在前台更新温控，读取加速度与角速度并扣除陀螺仪静止零偏。
+ * 根据采样间隔更新姿态四元数，向云台控制模块提供以 rad 表示的欧拉角和连续偏航角。
  */
 #include "app_IMU.h"
 #include "app_gimbal.h"
@@ -34,7 +37,11 @@ static float prev_single_yaw = 0.0f;
 static int32_t yaw_round_count = 0;
 
 /**
- * @brief 读取 imu->Gyro_X/Y/Z 和 Accel_X/Y/Z，解算欧拉角并写回 imu->Roll/Pitch/Yaw
+ * @brief 根据六轴采样更新云台姿态。
+ *
+ * 以 dt（s）积分角速度，在加速度幅值有效时利用重力方向修正四元数。
+ * 写回 Roll、Pitch 与跨越正负 π 后连续累计的 Yaw，角度单位为 rad。
+ *
  * @note  imu->Yaw 已做跨 ±pi 连续多圈累加，可直接用于小陀螺无界角度环
  */
 static void App_IMU_Solve_Attitude(Struct_IMU_Data *imu, float dt)
@@ -131,14 +138,15 @@ static void App_IMU_Solve_Attitude(Struct_IMU_Data *imu, float dt)
 }
 
 /**
- * @brief 初始化恒温控制
+ * @brief 初始化 BMI088 温控并复位姿态解算状态。
+ *
+ * 在 GPIO、SPI1 和 HRTIM1 就绪后从前台调用。记录温控初始化结果，重置四元数、积分反馈和偏航圈数。
  *
  * @param[in] kp 比例增益（‰/℃），按当前温差（目标温度减去实测温度）调节加热占空比
  * @param[in] ki 积分增益（‰/(℃·s)），按温差的时间积分调节占空比，取 0 时关闭积分项
  * @param[in] kd 微分增益（‰·s/℃），按温差的变化率调节占空比，取 0 时关闭微分项
  * @param[in] target_c 目标温度（℃），有效范围为 -40 至 84，含两端点
- * @return 初始化成功返回 true，参数或硬件初始化失败返回 false
- * @note GPIO、SPI1 和 HRTIM1 须先初始化；从允许系统节拍运行的前台调用
+ * @note 初始化结果保存在 imu_ready 和 heater_running 中。
  */
 void App_IMU_Init(float kp, float ki, float kd, float target_c)
 {
@@ -155,7 +163,10 @@ void App_IMU_Init(float kp, float ki, float kd, float target_c)
 }
 
 /**
- * @brief 在前台更新恒温控制。
+ * @brief 在前台更新 BMI088 温控。
+ *
+ * 由设备层按 1.5 s 采样周期调节占空比，未运行或本次调节失败时返回 false。
+ *
  * @return 控制正常返回 true，未启动或本次更新失败返回 false。
  */
 bool App_IMU_Update(void)
@@ -164,13 +175,21 @@ bool App_IMU_Update(void)
 }
 
 /**
- * @brief 停止恒温控制并关闭加热电阻。
+ * @brief 停止 BMI088 恒温控制。
+ *
+ * 关闭加热输出并复位温控 PID，恢复加热需重新初始化。
  */
 void App_IMU_Stop(void)
 {
     BMI088_Heater_Stop();
 }
 
+/**
+ * @brief 在前台维护温控并读取 BMI088 数据以更新姿态。
+ *
+ * 绑定云台 IMU 后反复调用，采样间隔至少为 2 ms。读取成功后扣除陀螺仪零偏，再解算姿态。
+ * 温控更新失败时停止加热，传感器读取状态由 imu_read_status 记录。
+ */
 void App_IMU_Data_Processing(void)
 {
     if (Gimbal_Config.gimbal_imu == NULL)

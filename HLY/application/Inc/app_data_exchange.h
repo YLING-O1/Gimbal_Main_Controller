@@ -2,10 +2,10 @@
  * @file app_data_exchange.h
  * @brief 云台与底盘通过 FDCAN3 交换遥控通道、IMU 数据和运行状态的帧定义与接口。
  * @author YLING
- * @date 2026/12/14
+ * @date 2026/12/20
  *
- * 云台通过 0x302 和 0x303 发送 CH1~CH8 的脉宽，单位为微秒。
- * 底盘通过 0x101~0x105 回传 IMU 数据，通过 0x106 回传运行状态。
+ * 云台通过 0x302 和 0x303 发送 CH1 至 CH8 的脉宽（µs），通过 0x301 及 0x304 至 0x309 发送状态和反馈。
+ * 底盘通过 0x101 至 0x105 回传 IMU 数据，通过 0x106 回传运行状态。
  */
 
 #ifndef GIMBAL_MAIN_CONTROLLER_APP_DATA_EXCHANGE_H
@@ -20,20 +20,40 @@
 extern "C" {
 #endif
 
-#define GIMBAL_TO_CHASSIS_STATUS_ID       0x301U
-#define GIMBAL_TO_CHASSIS_RC_CH1_4_ID     0x302U
-#define GIMBAL_TO_CHASSIS_RC_CH5_8_ID     0x303U
-#define GIMBAL_TO_CHASSIS_FRAME_SIZE      8U
-#define GIMBAL_TO_CHASSIS_VERSION         1U
+#define GIMBAL_TO_CHASSIS_STATUS_ID          0x301U
+#define GIMBAL_TO_CHASSIS_RC_CH1_4_ID        0x302U
+#define GIMBAL_TO_CHASSIS_RC_CH5_8_ID        0x303U
+#define GIMBAL_TO_CHASSIS_YAW_MOTOR_ID       0x304U
+#define GIMBAL_TO_CHASSIS_IMU_ACC_XY_ID      0x305U
+#define GIMBAL_TO_CHASSIS_IMU_ACCZ_GX_ID     0x306U
+#define GIMBAL_TO_CHASSIS_IMU_GYRO_YZ_ID     0x307U
+#define GIMBAL_TO_CHASSIS_IMU_RP_ID          0x308U
+#define GIMBAL_TO_CHASSIS_IMU_YAW_T_ID       0x309U
+#define GIMBAL_TO_CHASSIS_FEEDBACK_PERIOD_MS 5U   /* 200 Hz，可调为 2 */
+#define GIMBAL_TO_CHASSIS_FRAME_SIZE         8U
+#define GIMBAL_TO_CHASSIS_VERSION            1U
+#define GIMBAL_PI                            3.14159265f
+#define GIMBAL_TWO_PI                        6.28318531f
+#define FEEDBACK_FRAME_NUM                   7U
+#define CHASSIS_TO_GIMBAL_VERSION            1U
+#define CHASSIS_TO_GIMBAL_TIMEOUT_MS         100U
+#define CHASSIS_DATA_FRAME_MASK              0x1FU  /* bit0~bit4 分别对应 0x101~0x105 */
 
-/** 状态帧 0x106 解码后的共享状态。 */
+extern volatile uint32_t last_chassis_rx_ms;
+extern volatile bool chassis_rx_valid;
+
+/**
+ * @brief 底盘状态帧 0x106 解码结果。
+ *
+ * 由 FDCAN3 接收回调更新，原始惯性数据与姿态解算结果分别使用独立的有效标志。
+ */
 typedef struct
 {
- uint32_t uptime_ms;      /**< 状态帧携带的底盘 HAL 时钟读数，单位 ms。 */
- uint8_t version;         /**< 底盘侧协议版本，当前应为 1。 */
- uint8_t sequence;        /**< 状态帧发送序号，每周期自增，0~255 回绕。 */
- bool imu_valid;          /**< 底盘原始 IMU（加速度计/陀螺仪）数据有效。 */
- bool solved_valid;       /**< 底盘结算数据（欧拉角/温度）有效。 */
+ uint32_t uptime_ms;      /**< 底盘发送状态帧时的 HAL 系统时钟读数（ms）。 */
+ uint8_t version;         /**< 底盘侧协议版本，当前约定为 1。 */
+ uint8_t sequence;        /**< 状态帧序号，按 8 位无符号数从 255 回绕到 0。 */
+ bool imu_valid;          /**< 标志字节位 0，表示加速度计和陀螺仪原始数据有效。 */
+ bool solved_valid;       /**< 标志字节位 1，表示底盘姿态与温度数据有效。 */
 } Struct_Chassis_To_Gimbal_Status;
 
 /** 底盘 IMU 与结算数据的共享结构体，由接收回调写入，算法侧经指针使用。 */
@@ -42,22 +62,46 @@ extern Struct_IMU_Data chassis_imu;
 /** 状态帧 0x106 的共享状态，由接收回调写入。 */
 extern Struct_Chassis_To_Gimbal_Status chassis_status;
 
-/** @brief 在 MX_FDCAN3_Init() 后调用以启动板间总线，已启动时返回 HAL_OK。 */
+/**
+ * @brief 短临界区内原子读取底盘 IMU 与状态快照，并自动检查超时。
+ * @param imu_out    输出底盘 IMU 快照，可传 NULL。
+ * @param status_out 输出底盘状态快照，可传 NULL。
+ * @retval true  已收到完整有效帧且未超时。
+ * @retval false 未收到完整帧或已超过 CHASSIS_TO_GIMBAL_TIMEOUT_MS（输出已清零）。
+ */
+bool App_Data_Exchange_Get_Chassis_Snapshot(Struct_IMU_Data *imu_out,
+                                            Struct_Chassis_To_Gimbal_Status *status_out);
+
+/** @brief 底盘回传是否失联/超时。 */
+bool App_Data_Exchange_Is_Chassis_Timeout(void);
+
+/**
+ * @brief 在 MX_FDCAN3_Init() 之后调用一次，内部通过 CAN_Init 注册接收回调并启动总线。
+ */
 HAL_StatusTypeDef App_Data_Exchange_Init(void);
 
 /* ------------------------------- 云台 → 底盘 ------------------------------- */
 /**
- * @brief 将 CRSF 的 CH1~CH8 依次加入 FDCAN3 发送队列。
- * @details 在 FDCAN3 启动后，由主循环在 CRSF_Process() 解析到新通道数据时调用。
- *          每帧为 8 字节经典 CAN 标准帧，每路为大端 uint16_t 脉宽（1000~2000 µs）。
- *          0x302 的 D0~D1、D2~D3、D4~D5、D6~D7 依次为 CH1、CH2、CH3、CH4。
- *          0x303 的相同位置依次为 CH5、CH6、CH7、CH8。
+ * @brief 将 CH1 至 CH8 的遥控脉宽分两帧发送给底盘。
+ *
+ * 在 FDCAN3 启动后，由主循环在 CRSF_Process() 解析到新通道数据时调用。
+ * 每路脉宽按大端 uint16_t 编码（1000 至 2000 µs）。0x302 的 D0 至 D7 每两个字节依次表示 CH1 至 CH4。
+ * 0x303 的相同位置依次表示 CH5 至 CH8。
+ *
  * @retval HAL_OK 两帧均已入队。
  * @retval HAL_BUSY 发送队列不足两个空位，本次未入队。
  * @retval HAL_ERROR 遥控数据无效、FDCAN3 未启动或发送失败。
  * @note 两帧独立入队，第二帧失败时第一帧可能已发出。
  */
 HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void);
+
+/**
+ * @brief 分帧发送 Yaw 电机、云台 IMU 和运行状态。
+ *
+ * 主循环中反复调用，到达反馈周期后保存一组数据。每次最多提交一帧，空闲发送槽不足三个时返回 HAL_BUSY。
+ * 数据入队成功后才转到下一帧。上一组已发完但未到下一周期时，直接返回 HAL_OK。
+ */
+HAL_StatusTypeDef App_Data_Exchange_Send_Gimbal(void);
 
 /* ------------------------------- 底盘 → 云台 ------------------------------- */
 /**
@@ -77,12 +121,12 @@ HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void);
  */
 
 /**
- * @brief FDCAN3 接收回调：解析底盘回传的 IMU 与结算数据。
+ * @brief 解析底盘回传的 IMU、姿态及运行状态。
+ *
+ * 只处理 8 字节经典 CAN 标准数据帧。0x101 至 0x105 更新 chassis_imu，0x106 更新 chassis_status。
+ *
  * @param Rx_Buffer drv_can 收到的帧头和 8 字节数据区。
- * @details 经 CAN_Init(&hfdcan3, App_Data_Exchange_Chassis_Callback) 注册后，
- *          由 drv_can 在 FDCAN3 接收中断中调用；数据帧解码结果写入 chassis_imu，
- *          状态帧 0x106 的解码结果写入 chassis_status。
- *          使用前需保证 FDCAN3 的接收滤波器放行 0x101~0x10F（例如 ID 0x100、掩码 0x7F0）。
+ * @note 通过 CAN_Init 注册回调，接收滤波器应放行 0x101 至 0x106 标准帧。
  */
 void App_Data_Exchange_Chassis_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
 

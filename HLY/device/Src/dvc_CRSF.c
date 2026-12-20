@@ -1,16 +1,11 @@
 /**
  * @file dvc_CRSF.c
- * @brief ELRS 接收机（CRSF 协议）字节流解析与通道换算实现。
+ * @brief ELRS 接收机的 CRSF 字节流解析与通道换算实现。
  * @author YLING
- * @date 2026/12/14
+ * @date 2026/12/20
  *
- * 通过 drv_uart 轮询循环 DMA 缓冲区，在主循环逐字节组帧、校验并解析通道和链路数据。
- * 设备层保留协议解析状态，串口读指针和接收重启由驱动层管理。
- *
- * CRSF 帧格式：
- *   [ADDR] [LEN] [TYPE] [PAYLOAD ...] [CRC8]
- *   - LEN  = TYPE + PAYLOAD + CRC8 的字节数
- *   - CRC8 = 多项式 0xD5，覆盖范围 TYPE + PAYLOAD
+ * 通过 drv_uart 轮询循环 DMA，在主循环逐字节组帧并解析通道和链路状态，接收重启时重新同步。
+ * 帧格式为 [ADDR] [LEN] [TYPE] [PAYLOAD ...] [CRC8]。LEN 从 TYPE 计至 CRC8，校验覆盖类型和负载，多项式为 0xD5。
  */
 
 #include "dvc_CRSF.h"
@@ -38,7 +33,9 @@ static volatile bool       new_data = false;            /* 新通道帧到达标
 /* ============================ 内部函数 ============================ */
 
 /**
- * @brief 计算 CRSF 协议使用的 CRC8 校验值（多项式 0xD5，初值 0x00）。
+ * @brief 计算 CRSF 帧的 CRC8 校验值。
+ *
+ * 初值为 0，多项式为 0xD5。组帧时从类型字节开始计算，覆盖整个负载。
  *
  * @param[in] data 待校验数据起始地址（通常为帧内 TYPE 字段位置）。
  * @param[in] len 待校验字节数（TYPE 与 PAYLOAD 长度之和）。
@@ -57,7 +54,9 @@ static uint8_t crsf_crc8(const uint8_t *data, uint8_t len)
 }
 
 /**
- * @brief 将 22 字节紧凑负载按小端位序解包为 16 个 11 位通道值，写入 crsf.ch[]。
+ * @brief 解包 CRSF 遥控通道数据。
+ *
+ * 从 22 字节负载的低位开始依次取出 16 个 11 位通道值，按通道顺序写入 crsf.ch。
  *
  * @param[in] p 指向 RC 通道帧负载起始位置的指针，长度至少为 22 字节。
  */
@@ -80,6 +79,8 @@ static void crsf_unpack_channels(const uint8_t *p)
 
 /**
  * @brief 根据帧类型分发并处理已通过 CRC 校验的完整 CRSF 帧。
+ *
+ * 通道帧更新遥控数据、时间戳和新帧标志，链路帧单独更新通信统计。
  *
  * @note 仅处理 RC 通道帧（0x16）与链路状态帧（0x14），其他帧类型直接忽略。
  */
@@ -122,7 +123,9 @@ static void crsf_handle_frame(void)
 }
 
 /**
- * @brief 向 CRSF 帧解析状态机喂入单个字节，收满整帧后校验并分发。
+ * @brief 将一个接收字节送入 CRSF 组帧状态机。
+ *
+ * 识别地址并检查长度，收齐一帧后核对 CRC。仅校验通过的帧进入分发流程。
  *
  * @param[in] b 从 DMA 环形缓冲区读取到的单个字节。
  */
@@ -158,7 +161,11 @@ static void crsf_parse_byte(uint8_t b)
     }
 }
 
-/** @brief 由 UART_Poll 在主循环中逐字节调用。 */
+/**
+ * @brief 接收串口轮询分发的 CRSF 字节。
+ *
+ * 累计接收字节数并保存最新字节，再按接收顺序交给组帧状态机。
+ */
 static void CRSF_RxByte(uint8_t b)
 {
     crsf.rx_bytes++;
@@ -168,7 +175,11 @@ static void CRSF_RxByte(uint8_t b)
 
 /* ============================ 接口函数 ============================ */
 
-/** @brief 绑定串口并启动接收，只有启动成功后才提交设备状态。 */
+/**
+ * @brief 绑定 CRSF 串口并启动循环 DMA 接收。
+ *
+ * 接收启动成功后清空解析状态并保存串口句柄，重复绑定时返回 HAL_BUSY。
+ */
 HAL_StatusTypeDef CRSF_Init(UART_HandleTypeDef *huart)
 {
     if (crsf_huart != NULL) return HAL_BUSY;
@@ -183,7 +194,11 @@ HAL_StatusTypeDef CRSF_Init(UART_HandleTypeDef *huart)
     return HAL_OK;
 }
 
-/** @brief 主循环轮询接收，接收不连续时丢弃未组装完成的帧。 */
+/**
+ * @brief 在主循环中轮询并解析 CRSF 数据。
+ *
+ * 轮询出错或接收重启时丢弃未完成的帧，重启成功后累计恢复次数。
+ */
 void CRSF_Process(void)
 {
     if (crsf_huart == NULL) return;
@@ -196,6 +211,8 @@ void CRSF_Process(void)
 /**
  * @brief 判断当前是否处于失控状态。
  *
+ * 从未收到有效通道帧或距上次接收超过 CRSF_FAILSAFE_MS 时返回真，链路统计帧不刷新此计时。
+ *
  * @return 未收到过通道帧或超时未更新（超过 CRSF_FAILSAFE_MS）返回 true，否则返回 false。
  */
 bool CRSF_IsFailsafe(void)
@@ -205,7 +222,9 @@ bool CRSF_IsFailsafe(void)
 }
 
 /**
- * @brief 检查并清除新 RC 通道帧到达标志。
+ * @brief 查询并清除遥控通道的新帧标志。
+ *
+ * 返回自上次查询后是否收到有效通道帧，一次读取即清除标志，多帧到达只报告一次。
  *
  * @return 自上次调用后收到至少一帧有效通道数据返回 true，否则返回 false。
  */
@@ -219,6 +238,8 @@ bool CRSF_HasNewData(void)
 /**
  * @brief 读取指定通道的原始 11 位数值。
  *
+ * 通道下标从零开始，超出通道范围时返回中位值 CRSF_CH_MID。
+ *
  * @param[in] ch 通道索引（0~15 对应 CH1~CH16）。
  * @return 通道原始值（约 172~1811）；越界时返回中位值 CRSF_CH_MID。
  */
@@ -229,7 +250,9 @@ uint16_t CRSF_GetRaw(uint8_t ch)
 }
 
 /**
- * @brief 将 CRSF 原始 11 位通道值线性转换为 1000~2000 us 标准脉宽。
+ * @brief 将 CRSF 通道原始值换算为脉宽（µs）。
+ *
+ * 以中位值对应 1500 µs，按每计数 5/8 µs 换算并限制在 1000 至 2000 µs。
  *
  * @param[in] raw CRSF 原始通道值（约 172~1811，中位 992）。
  * @return 限幅后的 PWM 脉宽（1000~2000 us）。
@@ -243,7 +266,9 @@ uint16_t CRSF_ToUs(uint16_t raw)
 }
 
 /**
- * @brief 读取指定通道并转换为 1000~2000 us 标准脉宽。
+ * @brief 读取通道对应的脉宽（µs）。
+ *
+ * 按从零开始的下标读取原始值再换算，越界通道返回中位脉宽 1500 µs。
  *
  * @param[in] ch 通道索引（0~15 对应 CH1~CH16）。
  * @return 限幅后的 PWM 脉宽（1000~2000 us）；越界时返回 1500 us。
@@ -254,7 +279,9 @@ uint16_t CRSF_GetUs(uint8_t ch)
 }
 
 /**
- * @brief 读取指定通道并归一化到 -1000~1000。
+ * @brief 读取归一化的摇杆值。
+ *
+ * 以通道中位为零点，偏移量按 820 个计数对应 1000 缩放，并限制在正负 1000 以内。
  *
  * @param[in] ch 通道索引（0~15 对应 CH1~CH16）。
  * @return 归一化摇杆值（-1000~1000，中位为 0）；越界时返回 0。
@@ -269,6 +296,8 @@ int16_t CRSF_GetNorm(uint8_t ch)
 
 /**
  * @brief 读取指定开关通道对应的离散档位编号。
+ *
+ * 将脉宽区间等分为指定档数，编号从零开始。档数小于 2 时返回零。
  *
  * @param[in] ch 通道索引（0~15 对应 CH1~CH16）。
  * @param[in] positions 开关档位总数（如两段传 2，三段传 3）。

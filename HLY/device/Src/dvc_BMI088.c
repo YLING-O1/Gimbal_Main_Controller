@@ -2,7 +2,7 @@
  * @file dvc_BMI088.c
  * @brief BMI088 的 SPI 通信、物理量读取及板载电阻恒温控制。
  * @author YLING
- * @date 2026/11/20
+ * @date 2026/12/20
  *
  * 加速度计和陀螺仪共用 SPI1，片选分别使用工程定义的 CS_Accel 和 CS_Gyro。
  * 恒温控制复用 alg_PID 与 drv_pwm；普通采样不启动加热，温控须由同一前台任务维护。
@@ -18,25 +18,37 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 区分要访问的传感器，用于选择片选引脚和读取协议。 */
-typedef enum { ACCEL, GYRO } Sensor;
+/**
+ * @brief BMI088 内部传感器选择。
+ *
+ * 用于选择 SPI 片选引脚、寄存器空间和读取时要跳过的字节数。
+ */
+typedef enum { ACCEL, /**< 加速度计。 */ GYRO /**< 陀螺仪。 */ } Sensor;
 
-/* 寄存器地址、软复位命令和通信长度。地址在对应传感器的寄存器空间内解释。 */
+/**
+ * @brief BMI088 寄存器地址、软复位命令与传输常量。
+ *
+ * 寄存器地址按选中的传感器解释，连续读取时从 X 轴低字节开始获取三轴数据。
+ */
 enum {
-    CHIP_ID = 0x00,                  /* 两个传感器各自的芯片标识寄存器。 */
-    ACC_X_LSB = 0x12, ACC_TEMP_MSB = 0x22, /* 加速度 X 轴低字节、温度高字节。 */
-    ACC_CONF = 0x40, ACC_RANGE = 0x41, /* 加速度计采样配置、量程配置。 */
-    ACC_PWR_CONF = 0x7C, ACC_PWR_CTRL = 0x7D, ACC_SOFTRESET = 0x7E, /* 电源配置、测量使能、软复位。 */
-    GYRO_X_LSB = 0x02, GYRO_RANGE = 0x0F, GYRO_BANDWIDTH = 0x10, /* 陀螺仪数据起始地址、量程、带宽。 */
-    GYRO_SOFTRESET = 0x14, RESET_CMD = 0xB6, /* 陀螺仪软复位地址、两个传感器的复位命令。 */
-    XYZ_BYTES = 6, SPI_TIMEOUT_MS = 10 /* 三轴各占 2 字节；单次 SPI 传输超时为 10 ms。 */
+    CHIP_ID = 0x00,                  /**< 芯片标识寄存器。 */
+    ACC_X_LSB = 0x12, /**< 加速度 X 轴低字节。 */ ACC_TEMP_MSB = 0x22, /**< 温度高字节。 */
+    ACC_CONF = 0x40, /**< 加速度采样配置。 */ ACC_RANGE = 0x41, /**< 加速度量程。 */
+    ACC_PWR_CONF = 0x7C, /**< 加速度计电源配置。 */ ACC_PWR_CTRL = 0x7D, /**< 加速度计测量使能。 */ ACC_SOFTRESET = 0x7E, /**< 加速度计软复位寄存器。 */
+    GYRO_X_LSB = 0x02, /**< 陀螺仪 X 轴低字节。 */ GYRO_RANGE = 0x0F, /**< 角速度量程。 */ GYRO_BANDWIDTH = 0x10, /**< 陀螺仪带宽。 */
+    GYRO_SOFTRESET = 0x14, /**< 陀螺仪软复位寄存器。 */ RESET_CMD = 0xB6, /**< 两个传感器共用的复位命令。 */
+    XYZ_BYTES = 6, /**< 三轴数据总字节数，每轴占两字节。 */ SPI_TIMEOUT_MS = 10 /**< 默认 SPI 超时时间（ms）。 */
 };
 
 /* 仅当芯片检查、复位和全部配置均成功后置为 true。 */
 static bool initialized;
 
-/* 板上四只 150 Ω、125 mW 加热电阻使用 5 V 供电，沿用 50% 占空比上限。 */
-enum { SAMPLE_INTERVAL_MS = 1500U, MAX_DUTY_PERMILLE = 500U };
+/**
+ * @brief 温控采样周期与加热占空比上限。
+ *
+ * 板上四只 150 Ω、125 mW 加热电阻使用 5 V 供电，当前占空比上限为 50%。
+ */
+enum { SAMPLE_INTERVAL_MS = 1500U, /**< 温控采样间隔（ms）。 */ MAX_DUTY_PERMILLE = 500U /**< 加热占空比上限（‰）。 */ };
 /* 台架起始参数：比例单位为 ‰/℃，积分单位为 ‰/(℃·s)。 */
 static const float cutoff_margin_c = 1.0f;
 static const float min_operating_c = -40.0f;
@@ -55,6 +67,8 @@ static const Drv_SPI_Device devices[] = {
 /**
  * @brief 对加速度计或陀螺仪执行一次 SPI 全双工传输。
  *
+ * 根据传感器选择片选引脚，将底层返回值区分为成功、超时或 SPI 通信错误。
+ *
  * @param[in] sensor 目标传感器：ACCEL 为加速度计，GYRO 为陀螺仪。
  * @param[in] tx 发送缓冲区，包含寄存器地址及后续数据或占位字节。
  * @param[out] rx 接收缓冲区，至少可容纳 length 字节。
@@ -70,7 +84,9 @@ static Enum_BMI088_Status transfer(Sensor sensor, uint8_t *tx, uint8_t *rx, uint
 }
 
 /**
- * @brief 从目标传感器的起始寄存器连续读取指定数量的字节。
+ * @brief 连续读取指定传感器的寄存器。
+ *
+ * 共用本轮读取的剩余超时时间。加速度计跳过两个接收字节，陀螺仪跳过一个，再复制有效数据。
  *
  * @param[in] sensor 目标传感器，决定片选引脚和需要跳过的占位字节数。
  * @param[in] reg 起始寄存器地址，不含读标志位。
@@ -100,7 +116,9 @@ static Enum_BMI088_Status read_window(Sensor sensor, uint8_t reg, uint8_t *data,
 }
 
 /**
- * @brief 写入一个寄存器，随后等待 2 ms 再返回。
+ * @brief 写入传感器寄存器并等待 2 ms。
+ *
+ * 在同一次片选中依次发送寄存器地址与数据，返回 SPI 传输状态。
  *
  * @param[in] sensor 要写入的加速度计或陀螺仪。
  * @param[in] reg 目标寄存器地址，最高位必须为 0（写操作）。
@@ -118,6 +136,8 @@ static Enum_BMI088_Status write_register(Sensor sensor, uint8_t reg, uint8_t val
 
 /**
  * @brief 依次读取并核对加速度计和陀螺仪的芯片标识。
+ *
+ * 两次读取共用同一时限，先检查加速度计 0x1E，再检查陀螺仪 0x0F。
  *
  * @param[in] start 整组读取开始时的 HAL_GetTick() 值，单位 ms。
  * @param[in] budget 两次标识读取共用的时限，从 start 起算，单位 ms。
@@ -142,7 +162,9 @@ static Enum_BMI088_Status check_chip_ids(uint32_t start, uint32_t budget)
 }
 
 /**
- * @brief 通过首次片选传输使加速度计进入 SPI 模式，然后检查两个传感器的芯片标识。
+ * @brief 切换加速度计至 SPI 模式并探测两个传感器。
+ *
+ * 首次读取只用于触发接口切换，等待 1 ms 后重新读取并校验标识。
  *
  * @return 两个传感器均通过检查时返回 BMI088_OK；否则返回传输、超时或芯片标识错误。
  */
@@ -162,19 +184,24 @@ static Enum_BMI088_Status probe(void)
 }
 
 /**
- * @brief 探测并软复位两个传感器，再次探测后写入配置并回读校验。
+ * @brief 探测、复位并配置 BMI088 加速度计与陀螺仪。
+ *
+ * 首次探测和软复位后均需确认芯片标识，所有配置项通过掩码回读校验后才标记为就绪。
  *
  * @return 全部配置生效并通过校验时返回 BMI088_OK；失败时返回对应错误并保留未初始化状态。
  * @note 调用前须完成 GPIO 和 SPI1 初始化。此函数使用阻塞延时，须在允许系统节拍运行的非中断环境中调用。
  */
 Enum_BMI088_Status BMI088_Init(void)
 {
-    /* 每项包含目标传感器、寄存器地址、配置值和有效位掩码。
-     * 回读时只比较掩码选中的位，避免未参与配置的位影响校验。 */
+    /**
+     * @brief BMI088 初始化寄存器配置项。
+     *
+     * 每项指定目标传感器、寄存器地址和配置值。写入后只比较掩码选中的有效位。
+     */
     static const struct 
     {
-        Sensor sensor;
-        uint8_t reg, value, mask;
+        Sensor sensor;  /**< 需要配置的传感器。 */
+        uint8_t reg, /**< 寄存器地址。 */ value, /**< 写入值。 */ mask; /**< 回读校验掩码。 */
     } settings[] = 
     {
         {ACCEL, ACC_PWR_CONF,  0x00, 0x03}, /* 加速度计进入工作模式。 */
@@ -246,6 +273,8 @@ Enum_BMI088_Status BMI088_Init(void)
 /**
  * @brief 将某一轴低字节在前的两个寄存器字节解码为有符号原始值。
  *
+ * 按 16 位补码还原正负值，供加速度和角速度的量程换算使用。
+ *
  * @param[in] data 指向连续两个字节，data[0] 为低字节，data[1] 为高字节。
  * @return 符号扩展后的原始计数，范围为 -32768 至 32767，尚未换算为物理单位。
  */
@@ -258,6 +287,8 @@ static int32_t signed_axis(const uint8_t *data)
 
 /**
  * @brief 读取加速度计的温度寄存器并换算为摄氏度。
+ *
+ * 拼接 11 位有符号温度码，以 23 ℃ 为基准、每计数 0.125 ℃ 换算。
  *
  * @param[out] value 温度输出指针，单位 ℃；读取失败时保留原值。
  * @param[in] start 整组读取开始时的 HAL_GetTick() 值，单位 ms。
@@ -282,7 +313,9 @@ static Enum_BMI088_Status read_temperature(float *value, uint32_t start, uint32_
 }
 
 /**
- * @brief 核对加速度计标识后，独立读取并检查其内部温度。
+ * @brief 核对加速度计标识并读取内部温度。
+ *
+ * 驱动初始化后在前台调用，仅当测温结果有限且未超时时才更新输出变量（℃）。
  *
  * @param[out] temperature_c 接收温度的非空指针，单位 ℃；仅在成功时写入。
  * @return 温度有效时返回 BMI088_OK，温度无效时返回 BMI088_TEMP_INVALID；其他失败返回对应状态。
@@ -330,7 +363,9 @@ Enum_BMI088_Status BMI088_ReadTemperature(float *temperature_c)
 }
 
 /**
- * @brief 使用默认的 SPI_TIMEOUT_MS（10 ms）总时限读取一组加速度、角速度和温度。
+ * @brief 按默认时限读取 BMI088 六轴数据与温度。
+ *
+ * 使用 10 ms 的总时限，成功时一并写入加速度（m/s²）、角速度（rad/s）、温度（℃）和完成时间。
  *
  * @param[out] sample 接收整组数据的非空指针；失败时保留原值。
  * @return 与 BMI088_Read_Timed() 相同，成功返回 BMI088_OK，失败返回对应状态。
@@ -341,13 +376,15 @@ Enum_BMI088_Status BMI088_Read(Struct_BMI088_Data *sample)
 }
 
 /**
- * @brief 在给定总时限内校验芯片标识，依次读取三轴加速度、三轴角速度和温度。
+ * @brief 在指定总时限内读取 BMI088 数据。
+ *
+ * 芯片标识、三轴加速度、三轴角速度和温度读取共用 budget_ms，超时则保留原采样值。
+ * 在允许系统节拍运行的前台调用，温度无效时即使读取成功也可能得到 NaN。
  *
  * @param[out] sample 接收加速度（m/s²）、角速度（rad/s）、温度（℃）及主机读取完成时间（ms）的非空指针。
  * @param[in] budget_ms 整组读取共用的时限，单位 ms，必须大于 0。
  * @return 完成整组读取返回 BMI088_OK，超时返回 BMI088_TIMEOUT；其他失败返回对应状态，sample 保留原值。
- * @note 须在允许系统节拍运行的非中断环境中调用。两组三轴数据分别读取，不保证采样时刻相同。
- *       温度通道无有效结果时，整组读取仍可成功，此时 temperature_c 为 NAN。
+ * @note 两个传感器依次读取，采样时刻可能不同。
  */
 Enum_BMI088_Status BMI088_Read_Timed(Struct_BMI088_Data *sample, uint32_t budget_ms)
 {
@@ -406,7 +443,9 @@ Enum_BMI088_Status BMI088_Read_Timed(Struct_BMI088_Data *sample, uint32_t budget
 }
 
 /**
- * @brief 立即关闭加热输出并清除 PID 累积量，保留当前目标温度。
+ * @brief 暂停加热并复位温控 PID。
+ *
+ * 关闭 PWM 并复位温控 PID，保留运行标志和设定温度，供后续周期恢复调节。
  */
 static void suspend_heat(void)
 {
@@ -415,7 +454,9 @@ static void suspend_heat(void)
 }
 
 /**
- * @brief 停止恒温控制并立即关闭加热输出，可重复调用。
+ * @brief 停止恒温控制并关闭加热。
+ *
+ * 清除运行及健康标志，关闭 PWM 并复位 PID。恢复温控需重新初始化。
  */
 void BMI088_Heater_Stop(void)
 {
@@ -425,7 +466,10 @@ void BMI088_Heater_Stop(void)
 }
 
 /**
- * @brief 初始化 PWM 和 BMI088，设置目标温度；首次有效测温前保持加热关闭。
+ * @brief 初始化 BMI088 加热控制。
+ *
+ * 先关闭加热并校验目标温度（℃），再启动 PWM 计数、初始化传感器并配置温控 PID。
+ * 首次有效测温前保持加热输出关闭。
  *
  * @param[in] kp 比例增益（‰/℃），按当前温差（目标温度减去实测温度）调节加热占空比。
  * @param[in] ki 积分增益（‰/(℃·s)），按温差的时间积分调节占空比，取 0 时关闭积分项。
@@ -457,11 +501,14 @@ bool BMI088_Heater_Init(float kp, float ki, float kd, float target_c)
 }
 
 /**
- * @brief 到达 1.5 s 采样周期时读取温度，使用 PI 调节加热电阻占空比
+ * @brief 按采样周期调整 BMI088 加热占空比。
+ *
+ * 在同一前台任务反复调用，每 1.5 s 根据实际间隔计算输出。未到采样时间时返回上次状态。
+ * 间隔超过 3 s、测温异常或调节失败时关闭加热并复位 PID。
  *
  * @return 正常调节或因超过目标 1 ℃ 而停止加热时返回 true；未启动或故障时返回 false。
  *         未到采样时间时返回上次状态。
- * @note 需在同一前台任务反复调用。两次更新间隔超过 3 s 时，本次调用关闭加热并清除积分。
+ * @note 加热占空比上限为 50%。
  */
 bool BMI088_Heater_Update(void)
 {

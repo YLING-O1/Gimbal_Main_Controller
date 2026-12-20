@@ -2,7 +2,7 @@
  * @file drv_pwm.c
  * @brief 通过 Timer C 的比较单元 1 调节 PB12 波形。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 使用周期置位、比较复位和重复事件装载；关闭时直接禁止 TC1 输出。
  * 占空比按实际周期换算，调用者独占该通道。
@@ -14,6 +14,11 @@
 
 static bool ready;
 
+/**
+ * @brief 立即关闭 HRTIM1 的 TC1 输出。
+ *
+ * 外设实例和时钟有效时禁止输出，保留 Timer C 计数，可重复调用。
+ */
 void Drv_PWM_Stop(void)
 {
     if (hhrtim1.Instance == HRTIM1 && __HAL_RCC_HRTIM1_IS_CLK_ENABLED()) {
@@ -21,6 +26,11 @@ void Drv_PWM_Stop(void)
     }
 }
 
+/**
+ * @brief 初始化 Timer C 的 PWM 计数。
+ *
+ * 先禁止 TC1 输出并清零比较值，完成软件更新后启动计数器，成功后才允许设置占空比。
+ */
 HAL_StatusTypeDef Drv_PWM_Init(void)
 {
     ready = false;
@@ -39,6 +49,11 @@ HAL_StatusTypeDef Drv_PWM_Init(void)
     return status;
 }
 
+/**
+ * @brief 设置 TC1 的 PWM 占空比。
+ *
+ * 输入单位为千分之一，零表示关闭，1000 表示满占空比。未就绪或输入超范围时关闭输出并返回错误。
+ */
 HAL_StatusTypeDef Drv_PWM_SetDuty(uint16_t duty_permille)
 {
     if (!ready || duty_permille > 1000U) {

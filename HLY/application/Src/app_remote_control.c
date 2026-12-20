@@ -1,6 +1,12 @@
-//
-// Created by YLING on 2026/12/14.
-//
+/**
+ * @file app_remote_control.c
+ * @brief 轮询 CRSF 接收机并根据通道数据更新整车控制请求。
+ * @author YLING
+ * @date 2026/12/20
+ *
+ * 根据 CH5 至 CH8 选择使能状态、底盘模式、发射状态和云台模式，收到新通道帧时按需转发给底盘。
+ * 遥控失控或整车失能时清空自稳输入，撤销自稳目标同步并请求停射。
+ */
 
 #include "app_remote_control.h"
 
@@ -27,7 +33,11 @@ Enum_Remote_Control_State SD_State = GIMBAL_MANUAL;
 
 HAL_StatusTypeDef crsf_init_status = HAL_ERROR;
 
-/* 辅助：将 ch4 / ch3（1000~2000）换算成相对中位 1500 的摇杆输入写入 rc_input，供自稳模式使用 */
+/**
+ * @brief 将 CH4 相对中位的偏移量写入自稳输入。
+ *
+ * 有效时仅保留水平方向摇杆偏移（µs），纵向和鼠标分量置零。失控或 CH4 越界时清空所有分量。
+ */
 static void App_Remote_Update_Gimbal_RC_Input(void)
 {
     if (CRSF_IsFailsafe() || (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
@@ -47,6 +57,12 @@ static void App_Remote_Update_Gimbal_RC_Input(void)
     }
 }
 
+/**
+ * @brief 轮询 CRSF 并按遥控开关更新整车控制请求。
+ *
+ * 处理使能、底盘、发射和云台模式，在使能状态下收到新通道帧时向底盘转发。
+ * 失控或整车失能时清空自稳输入、请求停射并撤销云台目标同步。
+ */
 void App_Remote_Control(void)
 {
     if (crsf_init_status == HAL_OK)

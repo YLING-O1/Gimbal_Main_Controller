@@ -2,7 +2,7 @@
  * @file alg_heat_control.c
  * @brief 裁判热量与后备估算数据选择及发射频率限制实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 检查裁判数据可信性与时效性，结合本地估算计算热量余量。
  * 按 1 ms 周期更新数据年龄，并依据冷却能力和停火、降频余量输出允许弹频。
@@ -16,7 +16,10 @@
 #define HEAT_CONTROL_FLOAT_EPSILON (1.0e-6f)
 
 /**
- * @brief 返回两个浮点数中的较大值
+ * @brief 返回两个浮点数中的较大值。
+ *
+ * 裁判数据有效时，取裁判热量与本地估算热量中较高的一项。
+ *
  * @param a 第一个输入值
  * @param b 第二个输入值
  * @return 较大值
@@ -27,7 +30,10 @@ static float Heat_Control_Max(float a, float b)
 }
 
 /**
- * @brief 将浮点数限制到指定闭区间
+ * @brief 将浮点数限制到指定闭区间。
+ *
+ * 越界时返回相应边界，用于约束热平衡弹频和插值比例。
+ *
  * @param value 待限制数值
  * @param minimum 最小值
  * @param maximum 最大值
@@ -47,7 +53,10 @@ static float Heat_Control_Clamp(float value, float minimum, float maximum)
 }
 
 /**
- * @brief 判断浮点数是否为有限的非负数
+ * @brief 判断浮点数是否为有限的非负数。
+ *
+ * 热量、冷却速率等参数允许取零，负数和非有限值无效。
+ *
  * @param value 待检查数值
  * @return 合法返回 1，否则返回 0
  */
@@ -58,7 +67,10 @@ static uint8_t Heat_Control_Is_Finite_Nonnegative(float value)
 }
 
 /**
- * @brief 判断浮点数是否为有限的正数
+ * @brief 判断浮点数是否为有限的正数。
+ *
+ * 在非负有限数检查的基础上排除零值，用于校验单发热量等参数。
+ *
  * @param value 待检查数值
  * @return 合法返回 1，否则返回 0
  */
@@ -69,7 +81,10 @@ static uint8_t Heat_Control_Is_Finite_Positive(float value)
 }
 
 /**
- * @brief 对毫秒数据年龄执行饱和加一
+ * @brief 对毫秒数据年龄执行饱和加一。
+ *
+ * 达到 UINT32_MAX 后保持该值，避免旧数据因计数回绕而重新有效。
+ *
  * @param value 当前年龄
  * @return 加一结果；到达上限后保持 UINT32_MAX
  */
@@ -79,7 +94,10 @@ static uint32_t Heat_Control_Saturating_Increment(uint32_t value)
 }
 
 /**
- * @brief 检查热量控制配置是否合法
+ * @brief 检查热量控制配置是否合法。
+ *
+ * 单发热量须大于零，降频余量须大于非负的停火余量。
+ *
  * @param config 待检查配置
  * @return 合法返回 1，否则返回 0
  */
@@ -98,7 +116,11 @@ static uint8_t Heat_Control_Config_Is_Valid(
 }
 
 /**
- * @brief 根据热量余量计算允许弹频
+ * @brief 根据热量余量计算允许弹频。
+ *
+ * 余量低于停火阈值时返回零，达到降频阈值时采用目标弹频。
+ * 两阈值之间按余量在热平衡弹频与目标弹频之间插值。
+ *
  * @param heat_control 算法对象
  * @return 热量限制后的弹频，单位发/s
  */
@@ -136,7 +158,10 @@ static float Heat_Control_Calculate_Allowed_Frequency(
 }
 
 /**
- * @brief 写入热量控制默认参数
+ * @brief 写入热量控制默认参数。
+ *
+ * 同时设置单发热量、停火和降频余量，以及裁判数据的超时时间（ms）。
+ *
  * @param config 待填写配置
  */
 void Heat_Control_Default_Config(Struct_Heat_Control_Config *config)
@@ -153,7 +178,10 @@ void Heat_Control_Default_Config(Struct_Heat_Control_Config *config)
 }
 
 /**
- * @brief 初始化裁判系统热量控制算法
+ * @brief 初始化裁判系统热量控制算法。
+ *
+ * 配置指针为空时采用默认值，校验通过后复位数据源和限频状态。
+ *
  * @param heat_control 算法对象
  * @param config 用户配置或 NULL
  * @return 成功返回 1，失败返回 0
@@ -185,7 +213,10 @@ uint8_t Heat_Control_Init(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 复位热量控制状态
+ * @brief 复位热量控制状态。
+ *
+ * 保留配置，撤销裁判数据的可信标记，清空热量与弹频并切回后备数据源。
+ *
  * @param heat_control 已初始化算法对象
  */
 void Heat_Control_Reset(Struct_Heat_Control *heat_control)
@@ -211,7 +242,10 @@ void Heat_Control_Reset(Struct_Heat_Control *heat_control)
 }
 
 /**
- * @brief 设置裁判系统链路可信标志
+ * @brief 设置裁判系统链路可信标志。
+ *
+ * 非零表示链路可信，数据是否可用还取决于最近一次更新的时间和热量参数。
+ *
  * @param heat_control 算法对象
  * @param trusted 非零表示可信
  */
@@ -226,7 +260,10 @@ void Heat_Control_Set_Referee_Trusted(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 保存最新裁判系统热量数据并清零数据年
+ * @brief 保存最新的裁判热量数据并重置数据年龄。
+ *
+ * 仅接受非负的当前热量和冷却速率及正的热量上限，无效输入不会刷新计时。
+ *
  * @param heat_control 算法对象
  * @param now_heat 当前枪口热量
  * @param heat_limit_max 热量上限
@@ -252,7 +289,10 @@ void Heat_Control_Update_Referee_Data(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 判断当前裁判系统热量数据是否有效
+ * @brief 判断当前裁判系统热量数据是否有效。
+ *
+ * 链路须可信，数据年龄不得超过超时阈值，热量、上限和冷却速率也须有效。
+ *
  * @param heat_control 算法对象
  * @return 有效返回 1，否则返回 0
  */
@@ -270,7 +310,11 @@ uint8_t Heat_Control_Referee_Is_Valid(const Struct_Heat_Control *heat_control)
 }
 
 /**
- * @brief 更新数据源选择并计算热量限制后的允许弹频
+ * @brief 更新数据源选择并计算热量限制后的允许弹频。
+ *
+ * 每 1 ms 更新裁判数据年龄，失效时采用后备热量、上限和冷却速率。
+ * 根据所选数据计算余量，并记录允许弹频是否低于目标弹频。
+ *
  * @param heat_control 算法对象
  * @param target_frequency 请求弹频，单位发/s
  * @param fallback_heat 本地估算热量
@@ -339,7 +383,10 @@ void Heat_Control_TIM_1ms_Update(Struct_Heat_Control *heat_control,
 }
 
 /**
- * @brief 获取热量限制后的允许弹频
+ * @brief 获取热量限制后的允许弹频。
+ *
+ * 返回上次周期计算的结果，单位为发/s。对象为空或未初始化时返回零。
+ *
  * @param heat_control 算法对象
  * @return 允许弹频，单位发/s
  */

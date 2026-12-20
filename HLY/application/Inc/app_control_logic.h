@@ -2,7 +2,7 @@
  * @file app_control_logic.h
  * @brief 遥控器、键鼠与视觉反馈参与的整车控制策略接口。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 复用 app_control_types 中的输入、系统状态和执行目标类型，声明状态初始化与策略更新接口。
  * 策略更新内部已调用键鼠策略，供上层按控制周期统一调度。
@@ -23,8 +23,17 @@
 
 #include "app_control_types.h"
 
-// 整车每周期调用一次；内部已执行键鼠策略。
+/**
+ * @brief 初始化整车控制状态。
+ *
+ * 默认关闭主控，选择普通功率、装甲板自瞄和云台速度模式，并复位转向与能量机关计时。
+ */
 void System_State_Init(Struct_System_State* sys_state);
+/**
+ * @brief 根据遥控器、键鼠和视觉反馈更新整车控制目标。
+ *
+ * 每个控制周期调用一次，内部已执行键盘策略。遥控离线、输入缺失或主控开关无效时进入失能状态。
+ */
 void System_Strategy_Update(const Struct_Remote_Data* remote,
                             const Struct_Keyboard_Data* keyboard,
                             const Struct_Mouse_Data* mouse,

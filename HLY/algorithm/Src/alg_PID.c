@@ -2,7 +2,7 @@
  * @file alg_PID.c
  * @brief 带前馈、连续死区和积分管理功能的 PID 控制实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 完成比例、积分、微分和前馈计算，支持普通或连续死区、变速积分、积分分离及限幅。
  * 调用方设置目标值与测量值后按固定周期执行计算，实际调用间隔应与 D_T 配置一致。
@@ -11,7 +11,9 @@
 #include "alg_PID.h"
 
 /**
- * @brief 将积分输出钳位到 I_Out_Max（若启用）并安全反算同步到 pid->I_Error
+ * @brief 限制积分输出并反算累计误差。
+ *
+ * 调用时 K_I 须非零。按限幅后的输出同步 I_Error，必要时通过指针返回实际积分输出。
  *
  * @param pid PID结构体指针（需保证非 NULL 且 pid->K_I 有限且非零）
  * @param target_i_out 目标积分输出值
@@ -51,7 +53,10 @@ static void PID_Clamp_I_Out_And_Sync_Error(Struct_PID *pid, float target_i_out, 
 }
 
 /**
- * @brief 初始化PID结构体并设置参数
+ * @brief 初始化 PID 参数与控制状态。
+ *
+ * 计算周期 d_t 以秒为单位，应与实际调度周期一致。
+ * 清空积分与历史值，默认关闭微分和前馈滤波。
  *
  * @param pid PID结构体指针
  * @param k_p 比例系数
@@ -109,7 +114,9 @@ void PID_Init(Struct_PID *pid, float k_p, float k_i, float k_d, float k_f, float
 }
 
 /**
- * @brief 获取PID的积分值
+ * @brief 读取 PID 累计积分误差。
+ *
+ * 返回尚未乘以 K_I 的 I_Error，空指针时返回零。
  *
  * @param pid PID结构体指针
  * @return 积分值（pid 为 NULL 时返回 0.0f）
@@ -124,7 +131,9 @@ float PID_Get_I_Error(Struct_PID *pid)
 }
 
 /**
- * @brief 获取PID的输出值
+ * @brief 读取 PID 控制输出。
+ *
+ * 返回上次计算保存在 Out 中的结果，复位后或传入空指针时返回零。
  *
  * @param pid PID结构体指针
  * @return 输出值（pid 为 NULL 时返回 0.0f）
@@ -139,7 +148,9 @@ float PID_Get_Out(Struct_PID *pid)
 }
 
 /**
- * @brief 设置PID的比例系数
+ * @brief 设置 PID 比例系数。
+ *
+ * 下次计算时，比例项使用经过死区处理的误差。
  *
  * @param pid PID结构体指针
  * @param k_p 比例系数
@@ -154,7 +165,9 @@ void PID_Set_K_P(Struct_PID *pid, float k_p)
 }
 
 /**
- * @brief 设置PID的积分系数；新旧 K_I 均非零时按比例缩放 I_Error 以实现无扰切换
+ * @brief 更新 PID 积分系数。
+ *
+ * 当新旧系数均为有限非零值且原积分输出有效时，按新系数反算积分误差并应用限幅。
  *
  * @param pid PID结构体指针
  * @param k_i 积分系数
@@ -181,7 +194,9 @@ void PID_Set_K_I(Struct_PID *pid, float k_i)
 }
 
 /**
- * @brief 设置PID的微分系数
+ * @brief 设置 PID 微分系数。
+ *
+ * 普通模式使用误差变化率，启用微分先行后使用测量值变化率的相反数。
  *
  * @param pid PID结构体指针
  * @param k_d 微分系数
@@ -196,7 +211,9 @@ void PID_Set_K_D(Struct_PID *pid, float k_d)
 }
 
 /**
- * @brief 设置目标值微分（速度）前馈系数
+ * @brief 设置目标变化率的前馈系数。
+ *
+ * 前馈项由相邻两次目标值之差与计算周期求得，系数为零时关闭。
  *
  * @param pid PID结构体指针
  * @param k_f 前馈系数，f_out = K_F * (Target - Pre_Target) / D_T
@@ -211,7 +228,9 @@ void PID_Set_K_F(Struct_PID *pid, float k_f)
 }
 
 /**
- * @brief 设置积分限幅，0表示不限制
+ * @brief 设置积分输出的幅值上限。
+ *
+ * 正值对积分项做对称限幅，设为零时关闭该项限幅。
  *
  * @param pid PID结构体指针
  * @param i_out_max 积分限幅（>=0，0为不限）
@@ -226,7 +245,9 @@ void PID_Set_I_Out_Max(Struct_PID *pid, float i_out_max)
 }
 
 /**
- * @brief 设置输出限幅，0表示不限制
+ * @brief 设置 PID 总输出的幅值上限。
+ *
+ * 正值限制最终输出并约束使饱和加重的积分增量，设为零时关闭。
  *
  * @param pid PID结构体指针
  * @param out_max 输出限幅（>=0，0为不限）
@@ -241,7 +262,9 @@ void PID_Set_Out_Max(Struct_PID *pid, float out_max)
 }
 
 /**
- * @brief 设置变速积分的定速内段阈值（A），仅在 B > 0 时生效
+ * @brief 设置变速积分的全速区间阈值 A。
+ *
+ * 启用变速积分时，原始误差绝对值不大于 A 的区间使用完整积分增量。
  *
  * @param pid PID结构体指针
  * @param i_variable_a 阈值A（>=0）
@@ -256,7 +279,9 @@ void PID_Set_I_Variable_Speed_A(Struct_PID *pid, float i_variable_a)
 }
 
 /**
- * @brief 设置变速积分的变速区间（B），0表示不启用变速积分
+ * @brief 设置变速积分的过渡区间宽度 B。
+ *
+ * B 为正时，积分比例从误差幅值 A 到 A + B 线性降至零。B 为零时关闭变速积分。
  *
  * @param pid PID结构体指针
  * @param i_variable_b 变速区间B（>=0，0为不启用）
@@ -271,7 +296,9 @@ void PID_Set_I_Variable_Speed_B(Struct_PID *pid, float i_variable_b)
 }
 
 /**
- * @brief 设置积分分离阈值，误差大于该阈值时冻结同方向积分并允许反向消积分（0为不启用）
+ * @brief 设置积分分离阈值。
+ *
+ * 误差幅值超过正阈值时只允许消减已有积分，设为零时关闭积分分离。
  *
  * @param pid PID结构体指针
  * @param i_separate_threshold 积分分离阈值（>=0，0为不启用）
@@ -286,7 +313,9 @@ void PID_Set_I_Separate_Threshold(Struct_PID *pid, float i_separate_threshold)
 }
 
 /**
- * @brief 设置微分项一阶低通滤波时间常数 tau（秒），0表示不滤波
+ * @brief 设置微分项低通滤波时间常数。
+ *
+ * 单位为 s。正值与 D_T 共同决定一阶滤波权重，零表示直接使用本周期微分值。
  *
  * @param pid PID结构体指针
  * @param d_filter_tau 滤波时间常数（>=0，单位：秒）
@@ -301,7 +330,9 @@ void PID_Set_D_Filter_Tau(Struct_PID *pid, float d_filter_tau)
 }
 
 /**
- * @brief 设置前馈项一阶低通滤波时间常数 tau（秒），0表示不滤波
+ * @brief 设置前馈项低通滤波时间常数。
+ *
+ * 单位为 s。正值用于平滑目标变化率产生的前馈，零表示关闭滤波。
  *
  * @param pid PID结构体指针
  * @param f_filter_tau 滤波时间常数（>=0，单位：秒）
@@ -316,7 +347,9 @@ void PID_Set_F_Filter_Tau(Struct_PID *pid, float f_filter_tau)
 }
 
 /**
- * @brief 设置PID目标值（参考值）
+ * @brief 写入 PID 目标值。
+ *
+ * 在周期计算前更新，目标与测量值应使用同一单位。
  *
  * @param pid PID结构体指针
  * @param target 目标值
@@ -331,7 +364,9 @@ void PID_Set_Target(Struct_PID *pid, float target)
 }
 
 /**
- * @brief 设置PID当前测量值
+ * @brief 写入 PID 当前测量值。
+ *
+ * 在周期计算前更新，启用微分先行时还会使用相邻采样值之差。
  *
  * @param pid PID结构体指针
  * @param now 当前值
@@ -346,7 +381,9 @@ void PID_Set_Now(Struct_PID *pid, float now)
 }
 
 /**
- * @brief 手动设置积分误差（常用于清零积分）
+ * @brief 手动设置累计积分误差。
+ *
+ * 直接写入 I_Error，可传入零清除累计误差。积分输出在下次计算时更新。
  *
  * @param pid PID结构体指针
  * @param error 积分误差值
@@ -360,7 +397,11 @@ void PID_Set_I_Error(Struct_PID *pid, float error)
     pid->I_Error = error;
 }
 
-/** @brief 清除 PID 积分、输出及微分/前馈历史，并置为首拍状态避免恢复冲击。 */
+/**
+ * @brief 复位 PID 积分、输出和历史状态。
+ *
+ * 保留控制参数和当前输入，恢复后的首个周期跳过微分项与前馈项。
+ */
 void PID_Reset(Struct_PID *pid)
 {
     if (pid == NULL)
@@ -379,11 +420,10 @@ void PID_Reset(Struct_PID *pid)
 }
 
 /**
- * @brief PID计算周期回调函数，执行P/I/D/F计算并更新 pid->Out
+ * @brief 按设定周期计算 PID 和前馈输出。
  *
- * 本函数应在定时周期（pid->D_T）到达时被调用以更新控制量。
- * 首次调用或 PID_Reset 后首拍不输出微分和前馈项以消除冲击；
- * 变速积分与积分分离均以原始误差绝对值 |Target - Now| 作为判断依据。
+ * 按 D_T 设定的周期更新控制量，首次调用和复位后的首个周期跳过微分项与前馈项。
+ * 变速积分与积分分离均以原始误差绝对值 |Target - Now| 为判断依据。
  *
  * @param pid PID结构体指针
  * @return uint8_t 参数合法且运算未溢出返回 1，非法输入或溢出清零后返回 0

@@ -2,7 +2,7 @@
  * @file alg_launching_mechanism.c
  * @brief 发射机构单发、连发、热量限制与反转解卡的组合控制实现。
  * @author YLING
- * @date 2026/11/15
+ * @date 2026/12/20
  *
  * 复用卡弹处理和两类热量算法，协调摩擦轮及拨弹盘目标并更新电机控制输出。
  * 控制计算按 1 ms 调用，在线检测按 100 ms 调用；角度使用 rad、角速度使用 rad/s。
@@ -18,6 +18,9 @@
 
 /**
  * @brief 计算浮点数绝对值。
+ *
+ * 用于检查摩擦轮方向系数的幅值，以及判断拨弹盘与单发目标的角度差。
+ *
  * @param value 输入值。
  * @return 输入值的非负绝对值。
  */
@@ -28,6 +31,9 @@ static float Launching_Abs(float value)
 
 /**
  * @brief 判断浮点数是否为有限的非负数。
+ *
+ * 允许目标弹频和角速度幅值为零，拒绝负数与非有限值。
+ *
  * @param value 待检查数值。
  * @return 合法返回 1，否则返回 0。
  */
@@ -39,6 +45,9 @@ static uint8_t Launching_Is_Finite_Nonnegative(float value)
 
 /**
  * @brief 判断浮点数是否为有限的正数。
+ *
+ * 用于校验每圈弹数和方向系数的绝对值，零值不通过检查。
+ *
  * @param value 待检查数值。
  * @return 合法返回 1，否则返回 0。
  */
@@ -50,6 +59,9 @@ static uint8_t Launching_Is_Finite_Positive(float value)
 
 /**
  * @brief 检查只由发射机构调度层使用的配置字段。
+ *
+ * 校验每圈弹数、单发热量余量、拨弹角容差及左右摩擦轮方向系数。
+ *
  * @param config 待检查配置。
  * @return 合法返回 1，否则返回 0。
  */
@@ -72,7 +84,10 @@ static uint8_t Launching_Wrapper_Config_Is_Valid(
 }
 
 /**
- * @brief 把统一配置转换成卡弹处理模块配置。
+ * @brief 提取拨弹盘卡弹检测与反转配置。
+ *
+ * 将拨弹电流阈值、确认时间、反转时长与反转角度复制到解卡配置。
+ *
  * @param source 发射机构统一配置。
  * @param target 输出的卡弹模块配置。
  */
@@ -88,7 +103,10 @@ static void Launching_Build_Clear_Malfunction_Config(
 }
 
 /**
- * @brief 把统一配置转换成裁判系统热量控制模块配置。
+ * @brief 提取裁判热量控制配置。
+ *
+ * 复制单发热量、停火与降频余量以及裁判数据超时时间。
+ *
  * @param source 发射机构统一配置。
  * @param target 输出的热量控制模块配置。
  */
@@ -103,7 +121,10 @@ static void Launching_Build_Heat_Control_Config(
 }
 
 /**
- * @brief 把统一配置转换成无裁判热量估算模块配置。
+ * @brief 提取本地热量估算配置。
+ *
+ * 将后备热量参数、摩擦轮转速与电流阈值、发弹检测时序写入估算器配置。
+ *
  * @param source 发射机构统一配置。
  * @param target 输出的无裁判估算模块配置。
  */
@@ -123,6 +144,9 @@ static void Launching_Build_No_Referee_Config(
 
 /**
  * @brief 将三个独立算法模块的状态同步到兼容字段。
+ *
+ * 将热量来源、允许弹频、发弹计数和反转目标等结果复制到发射机构对象。
+ *
  * @param launching 发射机构对象。
  * @note 兼容字段便于原有调试代码继续直接观察状态。
  */
@@ -165,6 +189,9 @@ static void Launching_Sync_Module_State(
 
 /**
  * @brief 写入算法组合后的默认参数。
+ *
+ * 合并解卡、热量控制和本地估算的默认配置，补充每圈弹数、角度容差与摩擦轮方向。
+ *
  * @param config 待填写配置。
  */
 void Launching_Mechanism_Default_Config(Struct_Launching_Config *config)
@@ -211,6 +238,10 @@ void Launching_Mechanism_Default_Config(Struct_Launching_Config *config)
 
 /**
  * @brief 绑定电机并初始化三个独立算法模块。
+ *
+ * 调用前应先初始化拨弹电机和两侧摩擦轮电机。配置为空时采用默认值。
+ * 三个子模块均初始化成功后才保存电机指针并复位调度状态。
+ *
  * @param launching 发射机构对象。
  * @param driver M2006/C610 拨弹盘电机。
  * @param friction_left 左侧 M3508/C620 摩擦轮电机。
@@ -270,6 +301,9 @@ uint8_t Launching_Mechanism_Init(Struct_Launching_Mechanism *launching,
 
 /**
  * @brief 复位调度层和三个独立算法模块。
+ *
+ * 保留电机绑定与配置，清除单发动作、保持角和发弹记录，恢复默认目标值。
+ *
  * @param launching 已初始化发射机构对象。
  */
 void Launching_Mechanism_Reset(Struct_Launching_Mechanism *launching)
@@ -306,6 +340,9 @@ void Launching_Mechanism_Reset(Struct_Launching_Mechanism *launching)
 
 /**
  * @brief 设置发射控制模式。
+ *
+ * 记录本周期请求，超过连发枚举上限的值按禁用处理。
+ *
  * @param launching 发射机构对象。
  * @param control_type 禁用、停火、单发或连发。
  */
@@ -325,6 +362,9 @@ void Launching_Mechanism_Set_Control_Type(
 
 /**
  * @brief 设置期望弹频。
+ *
+ * 单位为发/s。负数或非有限值按零处理，实际允许值由热量模块计算。
+ *
  * @param launching 发射机构对象。
  * @param frequency_hz 目标弹频，单位发/s。
  */
@@ -342,6 +382,9 @@ void Launching_Mechanism_Set_Target_Ammo_Shoot_Frequency(
 
 /**
  * @brief 设置摩擦轮目标角速度幅值。
+ *
+ * 单位为 rad/s。仅接受非负有限值，左右轮转向分别由配置中的方向系数决定。
+ *
  * @param launching 发射机构对象。
  * @param omega 目标角速度幅值，单位 rad/s。
  */
@@ -358,7 +401,10 @@ void Launching_Mechanism_Set_Friction_Omega(
 }
 
 /**
- * @brief 设置裁判系统可信标志并转交热量控制模块。
+ * @brief 设置裁判热量数据的可信标志。
+ *
+ * 同步更新机构内的裁判状态副本，热量模块仍会单独检查数据是否超时。
+ *
  * @param launching 发射机构对象。
  * @param trusted 非零表示可信。
  */
@@ -377,6 +423,9 @@ void Launching_Mechanism_Set_Referee_Trusted(
 
 /**
  * @brief 把裁判系统热量数据转交热量控制模块。
+ *
+ * 传入当前热量、热量上限和冷却速率，处理后同步裁判数据副本。
+ *
  * @param launching 发射机构对象。
  * @param now_heat 当前枪口热量。
  * @param heat_limit_max 热量上限。
@@ -399,6 +448,9 @@ void Launching_Mechanism_Update_Referee_Data(
 
 /**
  * @brief 手动校准无裁判系统热量估算值。
+ *
+ * 由本地估算器检查并限制输入值，再将校准结果同步到发射机构对象。
+ *
  * @param launching 发射机构对象。
  * @param estimated_heat 新估算热量。
  */
@@ -417,7 +469,11 @@ void Launching_Mechanism_Set_Estimated_Heat(
 }
 
 /**
- * @brief 处理 SINGLE 模式边沿并生成拨弹盘单发目标角度。
+ * @brief 处理单发模式的切入请求并生成拨弹目标角。
+ *
+ * 仅在进入单发模式且余量充足、卡弹状态正常时接受请求。
+ * 以当前拨弹角加一个弹位的角度作为目标，进入容差范围后清除运动标志。
+ *
  * @param launching 发射机构对象。
  */
 static void Launching_Process_Single_Request(
@@ -453,6 +509,9 @@ static void Launching_Process_Single_Request(
 
 /**
  * @brief 设置左右摩擦轮速度目标。
+ *
+ * 两侧均使用速度模式，使能时按各自方向系数设置目标，关闭时将目标速度置零。
+ *
  * @param launching 发射机构对象。
  * @param enable 非零时按目标速度运转，为零时停止。
  */
@@ -479,6 +538,10 @@ static void Launching_Set_Friction_Targets(
 
 /**
  * @brief 将三个模块的结果转换为 M2006 和 M3508 电机目标值。
+ *
+ * 禁用时清除拨弹保持状态，启用时优先执行反转解卡。
+ * 连发按允许弹频换算角速度，其余情况保持目标角或将速度目标置零。
+ *
  * @param launching 发射机构对象。
  */
 static void Launching_Apply_Motor_Targets(
@@ -527,7 +590,11 @@ static void Launching_Apply_Motor_Targets(
 }
 
 /**
- * @brief 依次调度算法并执行三个电机的 PID 计算。
+ * @brief 按 1 ms 周期更新发射机构状态与电机输出。
+ *
+ * 每 1 ms 依次更新发弹估算、热量限制、单发请求和卡弹状态，再设置电机目标。
+ * 禁用时拨弹电机直接输出零，两侧摩擦轮仍执行各自的周期控制。
+ *
  * @param launching 发射机构对象。
  */
 void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(Struct_Launching_Mechanism *launching)
@@ -609,6 +676,9 @@ void Launching_Mechanism_TIM_1ms_Calculate_PeriodElapsedCallback(Struct_Launchin
 
 /**
  * @brief 更新三个发射电机的在线状态。
+ *
+ * 每 100 ms 比较各电机的反馈计数，供上层判断拨弹电机与两侧摩擦轮是否在线。
+ *
  * @param launching 发射机构对象。
  */
 void Launching_Mechanism_TIM_100ms_Alive_PeriodElapsedCallback(
@@ -627,6 +697,9 @@ void Launching_Mechanism_TIM_100ms_Alive_PeriodElapsedCallback(
 
 /**
  * @brief 获取当前热量。
+ *
+ * 返回最近一次热量控制采用的热量值，空指针时返回零。
+ *
  * @param launching 发射机构对象。
  * @return 当前热量；对象无效时返回 0。
  */
@@ -638,6 +711,9 @@ float Launching_Mechanism_Get_Now_Heat(
 
 /**
  * @brief 获取热量限制后的弹频。
+ *
+ * 单位为发/s。该值来自热量控制结果，实际发弹次数由摩擦轮反馈另行估算。
+ *
  * @param launching 发射机构对象。
  * @return 允许弹频，单位发/s；对象无效时返回 0。
  */
@@ -649,6 +725,9 @@ float Launching_Mechanism_Get_Now_Ammo_Shoot_Frequency(
 
 /**
  * @brief 获取独立卡弹处理模块的当前状态。
+ *
+ * 读取最近同步的卡弹状态，机构指针为空时返回正常状态枚举。
+ *
  * @param launching 发射机构对象。
  * @return 当前卡弹状态；对象无效时返回 NORMAL。
  */
