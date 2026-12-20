@@ -32,12 +32,8 @@ extern "C" {
 #define GIMBAL_TO_CHASSIS_FEEDBACK_PERIOD_MS 5U   /* 200 Hz，可调为 2 */
 #define GIMBAL_TO_CHASSIS_FRAME_SIZE         8U
 #define GIMBAL_TO_CHASSIS_VERSION            1U
-#define GIMBAL_PI                            3.14159265f
-#define GIMBAL_TWO_PI                        6.28318531f
-#define FEEDBACK_FRAME_NUM                   7U
 #define CHASSIS_TO_GIMBAL_VERSION            1U
 #define CHASSIS_TO_GIMBAL_TIMEOUT_MS         100U
-#define CHASSIS_DATA_FRAME_MASK              0x1FU  /* bit0~bit4 分别对应 0x101~0x105 */
 
 extern volatile uint32_t last_chassis_rx_ms;
 extern volatile bool chassis_rx_valid;
@@ -49,11 +45,11 @@ extern volatile bool chassis_rx_valid;
  */
 typedef struct
 {
- uint32_t uptime_ms;      /**< 底盘发送状态帧时的 HAL 系统时钟读数（ms）。 */
- uint8_t version;         /**< 底盘侧协议版本，当前约定为 1。 */
- uint8_t sequence;        /**< 状态帧序号，按 8 位无符号数从 255 回绕到 0。 */
- bool imu_valid;          /**< 标志字节位 0，表示加速度计和陀螺仪原始数据有效。 */
- bool solved_valid;       /**< 标志字节位 1，表示底盘姿态与温度数据有效。 */
+    uint32_t uptime_ms;      /**< 底盘发送状态帧时的 HAL 系统时钟读数（ms）。 */
+    uint8_t version;         /**< 底盘侧协议版本，当前约定为 1。 */
+    uint8_t sequence;        /**< 状态帧序号，按 8 位无符号数从 255 回绕到 0。 */
+    bool imu_valid;          /**< 标志字节位 0，表示加速度计和陀螺仪原始数据有效。 */
+    bool solved_valid;       /**< 标志字节位 1，表示底盘姿态与温度数据有效。 */
 } Struct_Chassis_To_Gimbal_Status;
 
 /** 底盘 IMU 与结算数据的共享结构体，由接收回调写入，算法侧经指针使用。 */
@@ -66,7 +62,7 @@ extern Struct_Chassis_To_Gimbal_Status chassis_status;
  * @brief 短临界区内原子读取底盘 IMU 与状态快照，并自动检查超时。
  * @param imu_out    输出底盘 IMU 快照，可传 NULL。
  * @param status_out 输出底盘状态快照，可传 NULL。
- * @retval true  已收到完整有效帧且未超时。
+ * @retval true  CAN 链路正常，已收到完整帧且未超时（传感器是否可用仍须检查 status_out->imu_valid / solved_valid）。
  * @retval false 未收到完整帧或已超过 CHASSIS_TO_GIMBAL_TIMEOUT_MS（输出已清零）。
  */
 bool App_Data_Exchange_Get_Chassis_Snapshot(Struct_IMU_Data *imu_out,
@@ -96,10 +92,23 @@ HAL_StatusTypeDef App_Data_Exchange_Init(void);
 HAL_StatusTypeDef App_Data_Exchange_Send_Remote(void);
 
 /**
- * @brief 分帧发送 Yaw 电机、云台 IMU 和运行状态。
- *
- * 主循环中反复调用，到达反馈周期后保存一组数据。每次最多提交一帧，空闲发送槽不足三个时返回 HAL_BUSY。
- * 数据入队成功后才转到下一帧。上一组已发完但未到下一周期时，直接返回 HAL_OK。
+ * @brief 分帧发送 Yaw 电机、云台 IMU 和运行状态（全部为 8 字节经典 CAN 标准帧）。
+ * @details 主循环中反复调用，到达反馈周期后保存一组数据，按
+ *          0x304 → 0x305 → 0x306 → 0x307 → 0x308 → 0x309 → 0x301 顺序提交。
+ *          每次最多提交一帧，空闲发送槽不足三个时返回 HAL_BUSY（留 2 槽给遥控帧）；
+ *          依赖 FDCAN TX FIFO 模式且单帧提交，以保证 0x301 晚于 0x304~0x309 发出。
+ *          上一组已发完但未到下一周期时直接返回 HAL_OK。
+ *   - 0x304：D0~D3 为 Yaw 相对机械角（已折算到 [-π, π]，rad），D4~D7 为 Yaw 角速度（rad/s）；
+ *   - 0x305：D0~D3 为 Accel_X，D4~D7 为 Accel_Y；
+ *   - 0x306：D0~D3 为 Accel_Z，D4~D7 为 Gyro_X；
+ *   - 0x307：D0~D3 为 Gyro_Y，D4~D7 为 Gyro_Z；
+ *   - 0x308：D0~D3 为 Roll，D4~D7 为 Pitch；
+ *   - 0x309：D0~D3 为 Yaw（连续多圈），D4~D7 为温度；
+ *   - 0x301：D0 为协议版本（当前 1）；D1 为发送序号（0~255 回绕）；
+ *            D2 的 bit0 为 Yaw 电机在线且有效，bit1 为原始六轴 IMU 有效，
+ *            bit2 为姿态解算与温度有效，bit3~7 填 0；
+ *            D3~D6 为云台运行时间（uint32_t，ms，大端）；D7 保留填 0。
+ *   数据帧中的 float 为 IEEE-754 单精度小端；单位：加速度 m/s²，角速度 rad/s，角度 rad，温度 ℃。
  */
 HAL_StatusTypeDef App_Data_Exchange_Send_Gimbal(void);
 
@@ -123,7 +132,7 @@ HAL_StatusTypeDef App_Data_Exchange_Send_Gimbal(void);
 /**
  * @brief 解析底盘回传的 IMU、姿态及运行状态。
  *
- * 只处理 8 字节经典 CAN 标准数据帧。0x101 至 0x105 更新 chassis_imu，0x106 更新 chassis_status。
+ * 只处理 8 字节经典 CAN 标准数据帧。0x101 至 0x105 按顺序写入暂存区，收齐并在 0x106 校验版本通过后整块提交到 chassis_imu 和 chassis_status。
  *
  * @param Rx_Buffer drv_can 收到的帧头和 8 字节数据区。
  * @note 通过 CAN_Init 注册回调，接收滤波器应放行 0x101 至 0x106 标准帧。

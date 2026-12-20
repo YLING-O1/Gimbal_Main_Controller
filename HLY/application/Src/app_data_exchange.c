@@ -18,6 +18,11 @@
 #include <string.h>
 #include <math.h>
 
+#define GIMBAL_PI               3.14159265f
+#define GIMBAL_TWO_PI           6.28318531f
+#define FEEDBACK_FRAME_NUM      7U
+#define CHASSIS_DATA_FRAME_MASK 0x1FU  /* bit0~bit4 分别对应 0x101~0x105 */
+
 static Struct_IMU_Data chassis_imu_staging = {0};
 static uint8_t chassis_frame_mask = 0U;
 
@@ -344,7 +349,7 @@ HAL_StatusTypeDef App_Data_Exchange_Send_Gimbal(void)
 /**
  * @brief 解析底盘回传的 IMU、姿态及运行状态
  *
- * 只处理 8 字节经典 CAN 标准数据帧。0x101 至 0x105 更新 chassis_imu，0x106 更新 chassis_status
+ * 只处理 8 字节经典 CAN 标准数据帧。0x101 至 0x105 按顺序写入暂存区，收齐并在 0x106 校验版本通过后整块提交到 chassis_imu 和 chassis_status。
  */
 void App_Data_Exchange_Chassis_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
 {
