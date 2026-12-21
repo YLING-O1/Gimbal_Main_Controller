@@ -92,21 +92,21 @@ void App_Gimbal_Motor_Init(void)
                    1.0f, 10.0f);
     DJI_M3508_Init(&hfdcan2, &Friction_Wheel_Motor_Right, RM_Motor_ID_0x206, Control_Method_OMEGA,
                    1.0f, 10.0f);
-    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 100.0f, 20.0f, 0.0f, 0.0f, 3000.0f,
+    PID_Init(&Friction_Wheel_Motor_Left.PID_Omega, 165.0f, 600.0f, 0.0f, 0.0f, 3000.0f,
              12000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
-             0.0f, 0.0f, 0.0f, PID_D_First_Enable);
-    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 100.0f, 20.0f, 0.0f, 0.0f, 3000.0f,
+             5.0f, 15.0f, 0.0f, PID_D_First_Enable);
+    PID_Init(&Friction_Wheel_Motor_Right.PID_Omega, 165.0f, 600.0f, 0.0f, 0.0f, 3000.0f,
              12000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
-             0.0f, 0.0f, 0.0f, PID_D_First_Enable);
+             5.0f, 15.0f, 0.0f, PID_D_First_Enable);
 
     //拨弹盘电机
     DJI_M2006_Init(&hfdcan2, &Feeding_Disc_Motor, RM_Motor_ID_0x207, Control_Method_OMEGA,
                    36.0f, 4.0f);
-    PID_Init(&Feeding_Disc_Motor.PID_Omega, 1500.0f, 30.0f, 0.0f, 0.0f, 3000.0f,
+    PID_Init(&Feeding_Disc_Motor.PID_Omega, 2000.0f, 14000.0f, 0.0f, 0.0f, 3000.0f,
              8000.0f, 0.001f, 0.0f, PID_Dead_Zone_Continuous_Disable,
-             0.0f, 0.0f, 0.0f, PID_D_First_Enable);
+             1.0f, 3.0f, 0.0f, PID_D_First_Enable);
     PID_Init(&Feeding_Disc_Motor.PID_Angle, 50.0f, 0.0f, 0.0f, 0.0f, 0.5f,
-             2.0f, 0.001f, 0.005f, PID_Dead_Zone_Continuous_Disable,
+             4.0f, 0.001f, 0.002f, PID_Dead_Zone_Continuous_Enable,
              0.0f, 0.0f, 0.0f, PID_D_First_Enable);
 
     //云台Yaw轴电机和Pitch轴电机

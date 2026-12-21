@@ -221,6 +221,18 @@ int main(void)
     //                      14.0f, 10.0f,
     //                      0.0f, 2.0f);
 
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 455.0f);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -455.0f);
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 8.0f);
+    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 10.0f);
+    // HAL_Delay(1000);
+    //
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 420.0f);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -420.0f);
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 3.0f);
+    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 5.0f);
+    // HAL_Delay(1000);
+
     App_IMU_Data_Processing();
     App_Data_Exchange_Send_Gimbal();
     App_Remote_Control();
