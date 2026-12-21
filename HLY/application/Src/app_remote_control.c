@@ -36,11 +36,13 @@ HAL_StatusTypeDef crsf_init_status = HAL_ERROR;
 /**
  * @brief 将 CH4 相对中位的偏移量写入自稳输入。
  *
- * 有效时仅保留水平方向摇杆偏移（µs），纵向和鼠标分量置零。失控或 CH4 越界时清空所有分量。
+ * 仅在小陀螺模式（CHASSIS_SPIN）且信号有效时允许左摇杆左右（CH4）控制云台 Yaw 转向，
+ * 其余自稳场景（底盘锁定/跟随）、失控或 CH4 越界时清空所有分量。
  */
 static void App_Remote_Update_Gimbal_RC_Input(void)
 {
-    if (CRSF_IsFailsafe() || (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
+    if ((SB_State != CHASSIS_SPIN) || CRSF_IsFailsafe() ||
+        (ch4 < RC_CH_VALID_MIN_US) || (ch4 > RC_CH_VALID_MAX_US))
     {
         rc_input.rc_rx   = 0.0f;
         rc_input.rc_ry   = 0.0f;
@@ -49,8 +51,8 @@ static void App_Remote_Update_Gimbal_RC_Input(void)
     }
     else
     {
-        /* 死区由 Gimbal_Stabilization_Set_Input_Deadband(10.0f, 0.0f) 内部处理 */
-        rc_input.rc_rx   = (float)((int32_t)ch4 - (int32_t)RC_CH_MID_US); /* 只接 ch4 控 Yaw（-500 ~ +500） */
+        /* 死区由 Gimbal_Stabilization_Set_Input_Deadband(20.0f, 0.0f) 内部处理 */
+        rc_input.rc_rx   = (float)((int32_t)ch4 - (int32_t)RC_CH_MID_US); /* 小陀螺模式下接 ch4 控 Yaw（-500 ~ +500） */
         rc_input.rc_ry   = 0.0f;                                          /* ch3 是不回中油门杆，禁止走速度积分 */
         rc_input.mouse_x = 0.0f;
         rc_input.mouse_y = 0.0f;
@@ -175,8 +177,12 @@ void App_Remote_Control(void)
 
     case GIMBAL_MANUAL:
         rc_input = (Struct_Gimbal_RC_Input){0};
-        /* 手动模式：在这里更新 RS05 目标角/目标转速，由 TIM6 里的 RS05 PID 回调闭环下发 */
-        App_Gimbal_Manual();
+        /* 归位期间不覆盖归位目标与自稳同步状态，归位结束后再交由手动模式接管 */
+        if (!App_Gimbal_Is_Homing())
+        {
+            /* 手动模式：在这里更新 RS05 目标角/目标转速，由 TIM6 里的 RS05 PID 回调闭环下发 */
+            App_Gimbal_Manual();
+        }
         break;
 
     default:

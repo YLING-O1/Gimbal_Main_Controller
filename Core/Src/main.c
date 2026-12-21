@@ -89,13 +89,17 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
     FDCAN_TIM_PeriodElapsedCallback();
 
+    static uint8_t prev_gimbal_enabled = 0U;
+
     if ((SA_State == Robot_Disable) || CRSF_IsFailsafe())
     {
+      prev_gimbal_enabled = 0U;
       Gimbal_Yaw_Motor.recover_tick_ms   = 0U;
       Gimbal_Pitch_Motor.recover_tick_ms = 0U;
       PID_Reset(&Gimbal_Yaw_Motor.PID_Omega);
       PID_Reset(&Gimbal_Pitch_Motor.PID_Angle);
       PID_Reset(&Gimbal_Pitch_Motor.PID_Omega);
+      App_Gimbal_Cancel_Homing();
       App_Gimbal_Reset_Stabilization_Target();
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
       RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
@@ -105,7 +109,26 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
       uint8_t yaw_ready   = RobStride_RS05_TIM_Ensure_Ready(&hfdcan2, &Gimbal_Yaw_Motor);
       uint8_t pitch_ready = RobStride_RS05_TIM_Ensure_Ready(&hfdcan2, &Gimbal_Pitch_Motor);
 
-      if (SD_State == GIMBAL_STABILIZATION)
+      /* SA 从关拨到开时触发一次双轴归位（Yaw 朝向正前方，Pitch 水平） */
+      if (prev_gimbal_enabled == 0U)
+      {
+        prev_gimbal_enabled = 1U;
+        App_Gimbal_Start_Homing();
+      }
+
+      if (App_Gimbal_Is_Homing())
+      {
+        if (yaw_ready && pitch_ready)
+        {
+          App_Gimbal_Homing(0.001f);
+        }
+        else
+        {
+          if (yaw_ready)   RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
+          if (pitch_ready) RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
+        }
+      }
+      else if (SD_State == GIMBAL_STABILIZATION)
       {
         if (yaw_ready)
         {
@@ -237,7 +260,7 @@ int main(void)
     {
       uint32_t primask = __get_PRIMASK();
       __disable_irq();
-      if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) >= 2U)
+      if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) >= 3U)
       {
         last_yaw_mechpos_ms = now_ms;
         Private_RobStride_RS05_Single_Parameter_Read(&hfdcan2, &Gimbal_Yaw_Motor, 0x7019U);

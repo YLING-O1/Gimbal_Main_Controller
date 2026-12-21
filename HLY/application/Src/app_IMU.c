@@ -134,7 +134,6 @@ static void App_IMU_Solve_Attitude(Struct_IMU_Data *imu, float dt)
     prev_single_yaw = single_yaw;
 
     imu->Yaw = single_yaw + (float)yaw_round_count * 6.28318531f;
-    gimbal_attitude_ready = true;
 }
 
 /**
@@ -204,31 +203,38 @@ void App_IMU_Data_Processing(void)
         heater_running = false;
     }
 
-    /* 每 2 ms 读取一次并更新姿态解算 */
+    /* 每 1 ms 读取一次并更新姿态解算，与 1 kHz 自稳控制闭环对齐 */
     uint32_t now_ms = HAL_GetTick();
     uint32_t elapsed_ms = now_ms - last_read_ms;
 
-    if (imu_ready && (elapsed_ms >= 2U))
+    if (imu_ready && (elapsed_ms >= 1U))
     {
         last_read_ms = now_ms;
         imu_read_status = BMI088_Read(&Gimbal_BMI088_Data);
 
         if (imu_read_status == BMI088_OK)
         {
-            Gimbal_Config.gimbal_imu->Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s - BMI088_GYRO_BIAS_X;
-            Gimbal_Config.gimbal_imu->Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s - BMI088_GYRO_BIAS_Y;
-            Gimbal_Config.gimbal_imu->Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s - BMI088_GYRO_BIAS_Z;
-            Gimbal_Config.gimbal_imu->Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
-            Gimbal_Config.gimbal_imu->Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
-            Gimbal_Config.gimbal_imu->Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
-            Gimbal_Config.gimbal_imu->temperature = Gimbal_BMI088_Data.temperature_c;
+            Struct_IMU_Data next_imu = {0};
+            next_imu.Gyro_X = Gimbal_BMI088_Data.gyro_x_rad_s - BMI088_GYRO_BIAS_X;
+            next_imu.Gyro_Y = Gimbal_BMI088_Data.gyro_y_rad_s - BMI088_GYRO_BIAS_Y;
+            next_imu.Gyro_Z = Gimbal_BMI088_Data.gyro_z_rad_s - BMI088_GYRO_BIAS_Z;
+            next_imu.Accel_X = Gimbal_BMI088_Data.accel_x_m_s2;
+            next_imu.Accel_Y = Gimbal_BMI088_Data.accel_y_m_s2;
+            next_imu.Accel_Z = Gimbal_BMI088_Data.accel_z_m_s2;
+            next_imu.temperature = Gimbal_BMI088_Data.temperature_c;
 
             float dt = (float)elapsed_ms * 0.001f;
             if (dt > 0.05f)
             {
-                dt = 0.002f;
+                dt = 0.001f;
             }
-            App_IMU_Solve_Attitude(Gimbal_Config.gimbal_imu, dt);
+            App_IMU_Solve_Attitude(&next_imu, dt);
+
+            const uint32_t primask = __get_PRIMASK();
+            __disable_irq();
+            *Gimbal_Config.gimbal_imu = next_imu;
+            gimbal_attitude_ready = true;
+            __set_PRIMASK(primask);
         }
     }
 }

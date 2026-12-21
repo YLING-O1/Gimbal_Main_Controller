@@ -21,6 +21,14 @@
 #define GIMBAL_MANUAL_PITCH_MIN_RAD     -0.0500f   /* Pitch 软下限位（物理硬限位 -0.000198 rad） */
 #define GIMBAL_MANUAL_PITCH_MAX_RAD     0.3274f    /* Pitch 软上限位（物理硬限位  0.285271 rad） */
 
+/* SA 从失能切到使能时的双轴归位参数 */
+#define GIMBAL_HOME_YAW_SPEED_RAD_S     2.5f       /* Yaw 归位最大角速度（rad/s） */
+#define GIMBAL_HOME_PITCH_SPEED_RAD_S   1.5f       /* Pitch 归位最大角速度（rad/s） */
+#define GIMBAL_HOME_YAW_TOL_RAD         0.03f      /* Yaw 归位到位容差（rad，约 1.7°） */
+#define GIMBAL_HOME_PITCH_TOL_RAD       0.02f      /* Pitch 归位到位容差（rad，约 1.1°） */
+#define GIMBAL_HOME_SETTLE_MS           100U       /* 两轴同时在容差内的稳定保持时间（ms） */
+#define GIMBAL_HOME_TIMEOUT_MS          3000U      /* 归位超时保护时间（ms） */
+
 /**
  * @brief 云台反馈对象与关节角换算参数。
  *
@@ -109,5 +117,33 @@ void App_Gimbal_Manual(void);
  * 清除世界坐标系目标同步标志并使自稳器目标失效，下次进入自稳时按当前姿态重新同步。
  */
 void App_Gimbal_Reset_Stabilization_Target(void);
+
+/**
+ * @brief 启动云台双轴归位流程（Yaw 朝向底盘正前方，Pitch 水平）。
+ */
+void App_Gimbal_Start_Homing(void);
+
+/**
+ * @brief 取消云台归位流程并复位内部状态。
+ */
+void App_Gimbal_Cancel_Homing(void);
+
+/**
+ * @brief 查询云台是否正处于归位阶段。
+ *
+ * @return 1 表示正在归位，0 表示未在归位。
+ */
+uint8_t App_Gimbal_Is_Homing(void);
+
+/**
+ * @brief 按固定周期执行双轴平滑归位并下发两轴电流。
+ *
+ * Yaw 沿最短路径回正至机械零位正前方，Pitch 平滑回正至水平位置。
+ * 到位保持或超时后自动结束归位，并无缝交接给当前云台模式。
+ *
+ * @param dt 本周期控制时间间隔，单位 s（1 kHz 时传 0.001f）。
+ * @return 1 表示归位仍在进行，0 表示归位已完成或已退出。
+ */
+uint8_t App_Gimbal_Homing(float dt);
 
 #endif //GIMBAL_G4_APP_GIMBAL_H
