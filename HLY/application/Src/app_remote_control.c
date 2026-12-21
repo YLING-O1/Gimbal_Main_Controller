@@ -29,7 +29,7 @@ uint16_t ch8 = 0;
 Enum_Remote_Control_State SA_State = Robot_Disable;
 Enum_Remote_Control_State SB_State = CHASSIS_LOCK;
 Enum_Remote_Control_State SC_State = SHOOT_STOP;
-Enum_Remote_Control_State SD_State = GIMBAL_MANUAL;
+Enum_Remote_Control_State SD_State = GIMBAL_STABILIZATION;
 
 HAL_StatusTypeDef crsf_init_status = HAL_ERROR;
 
@@ -132,22 +132,34 @@ void App_Remote_Control(void)
         SC_State = SHOOT_FIRE;
     }
 
-    /* SD（两段，ch8）：上自稳 / 下手动 */
+    /* SD（两段，ch8）：上自稳 / 下手动；先用局部变量合成最终状态再单次写入，避免与 TIM6 中断产生竞态 */
+    Enum_Remote_Control_State next_sd = SD_State;
     if (ch8 < 1250U)
     {
-        SD_State = GIMBAL_STABILIZATION;
+        next_sd = GIMBAL_STABILIZATION;
     }
     else if (ch8 > 1750U)
     {
-        SD_State = GIMBAL_MANUAL;
+        next_sd = GIMBAL_MANUAL;
     }
 
-    /* 3. 总使能开关为关：统一安全停机 */
+    /* 底盘处于跟随或小陀螺时，云台强制对地自稳，防止手动模式把云台锁死在底盘上 */
+    if ((SB_State == CHASSIS_FOLLOW) || (SB_State == CHASSIS_SPIN))
+    {
+        next_sd = GIMBAL_STABILIZATION;
+    }
+    SD_State = next_sd;
+
+    /* 3. 总使能开关为关：统一安全停机，同时继续转发遥控帧让底盘立即收到失能状态 */
     if (SA_State != Robot_Enable)
     {
         rc_input = (Struct_Gimbal_RC_Input){0};
         App_Shoot_Stop();
         App_Gimbal_Reset_Stabilization_Target();
+        if (CRSF_HasNewData())
+        {
+            App_Data_Exchange_Send_Remote();
+        }
         return;
     }
 

@@ -113,14 +113,12 @@ void App_Gimbal_Init(void)
 
     //方向对了（负反馈）：手能明显感觉到电机在往右回顶，松手后云台会自己拉回原位。
     //方向反了（正反馈）：一碰云台（甚至刚上电没碰），电机不但不往回拉，反而顺着偏离方向自己加速一直转
-    Gimbal_Config.yaw_direction = -1.0f;
-    Gimbal_Config.pitch_direction = -1.0f;
-    Gimbal_Config.yaw_ratio = 1.0f;
-    Gimbal_Config.pitch_ratio = 1.0f;
-    Gimbal_Config.angle_zero_pitch_motor = 0.0f; /* 枪管水平时的实测 RS05 角度 */
-
-    // Gimbal_Config.angle_zero_pitch_motor = 0.17f; /* 替换为枪管水平时的实测 RS05 角度 */
-    // Gimbal_Config.pitch_direction        = 1.0f;  /* 低头时电机角度增大填 +1.0f，减小填 -1.0f */
+    Gimbal_Config.yaw_direction          = -1.0f;
+    Gimbal_Config.pitch_direction        = -1.0f;
+    Gimbal_Config.yaw_ratio              = 1.0f;
+    Gimbal_Config.pitch_ratio            = 1.0f;
+    Gimbal_Config.angle_zero_yaw_motor   = 1.498105f; /* 上电手动把云台对准底盘正前方，填入实测的 Gimbal_Yaw_Motor_Angle */
+    Gimbal_Config.angle_zero_pitch_motor = 0.03f;     /* 枪管水平时的实测 RS05 角度 */
 
     /* Yaw 关节有效扭矩/电流系数，单位 N·m/A */
     yaw_joint_torque_per_amp = 0.6647f;
@@ -176,7 +174,7 @@ void App_Gimbal_Init(void)
 }
 
 /**
- * @brief 更新云台机械角参考并计算两轴控制电流。
+ * @brief 更新云台机械角参考并计算两轴控制电流
  *
  * 结合双 IMU 反馈、重力及阻力前馈执行串级 PID，结果保存在 Gimbal_Control 中，由调用方发送。
  *
@@ -218,7 +216,7 @@ uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_in
 
     Gimbal_Control.Pitch_Feedforward_Omega = Gimbal_Stabilizer.output.pitch_ff_omega;
 
-    /* 5. 力补偿,暂未接入时，电流前馈保持函数开头设置的 0。*/
+    /* 5.1 力补偿,暂未接入时，电流前馈保持函数开头设置的 0。*/
     /* 重力补偿，输出单位 N*m。 */
     if (chassis_ok && chassis_status_snap.solved_valid)
     {
@@ -231,7 +229,7 @@ uint8_t App_Gimbal_TIM_PeriodElapsedCallback(const Struct_Gimbal_RC_Input *rc_in
         gravity_torque.pitch_torque = 0.0f;
     }
 
-    /* 阻力补偿，使用自稳模块生成的最终参考角速度。 */
+    /* 5.2 阻力补偿，使用自稳模块生成的最终参考角速度。 */
     float yaw_resist_torque = Calculate_Gimbal_Axis_Resist_Low(Gimbal_Stabilizer.output.yaw_ff_omega,
                                                                &Yaw_Resist_Config);
     float pitch_resist_torque = Calculate_Gimbal_Axis_Resist_Low(Gimbal_Stabilizer.output.pitch_ff_omega,
@@ -291,7 +289,10 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
         !isfinite(Gimbal_Config.pitch_ratio) || (Gimbal_Config.pitch_ratio == 0.0f))
     {
         RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
-        RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
+        if ((Gimbal_Pitch_Motor.Motor_Status == Motor_Status_Enable) && (Gimbal_Pitch_Motor.mode_state == 2U))
+        {
+            RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
+        }
         return 0U;
     }
 
@@ -340,8 +341,16 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     Gimbal_Control.Pitch_Feedforward_Omega = Gimbal_Stabilizer.output.pitch_ff_omega;
 
     /* 5. 阻力前馈补偿 */
+    Struct_IMU_Data chassis_imu_snap = {0};
+    Struct_Chassis_To_Gimbal_Status chassis_st_snap = {0};
+    float chassis_gyro_z = 0.0f;
+    if (App_Data_Exchange_Get_Chassis_Snapshot(&chassis_imu_snap, &chassis_st_snap) &&
+        chassis_st_snap.imu_valid && isfinite(chassis_imu_snap.Gyro_Z))
+    {
+        chassis_gyro_z = chassis_imu_snap.Gyro_Z;
+    }
     float yaw_resist_torque = Calculate_Gimbal_Axis_Resist_Low(
-        yaw_op_omega - Gimbal_Config.chassis_imu->Gyro_Z, &Yaw_Resist_Config);
+        yaw_op_omega - chassis_gyro_z, &Yaw_Resist_Config);
     float pitch_resist_torque = Calculate_Gimbal_Axis_Resist_Low(
         Gimbal_Stabilizer.output.pitch_ff_omega, &Pitch_Resist_Config);
 
@@ -381,7 +390,10 @@ uint8_t App_Gimbal_Stabilization(const Struct_Gimbal_RC_Input *input, float dt)
     }
 
     RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, yaw_cmd_current);
-    RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, pitch_cmd_current);
+    if ((Gimbal_Pitch_Motor.Motor_Status == Motor_Status_Enable) && (Gimbal_Pitch_Motor.mode_state == 2U))
+    {
+        RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, pitch_cmd_current);
+    }
 
     return 1U;
 }

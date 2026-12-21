@@ -164,28 +164,43 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
     if (Rx_Buffer->Header.IdType == FDCAN_EXTENDED_ID)
     {
         uint32_t id = Rx_Buffer->Header.Identifier;
-        if (BIT28_BIT24(id) != 0x02U || BIT7_BIT0(id) != 0xFD)
+        uint32_t comm_type = BIT28_BIT24(id);
+        if (BIT7_BIT0(id) != 0xFD)
         {
             return;
         }
 
-        switch (BIT15_BIT8(id))
+        if (comm_type == 0x02U)
         {
-        case 0x0B:
-            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Yaw_Motor, id, Rx_Buffer->Rx_Data);
-            Gimbal_Yaw_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Yaw_Motor);
-            Gimbal_Yaw_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Yaw_Motor);
-            Gimbal_Yaw_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Yaw_Motor);
-            break;
-        case 0x0C:
-            RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Pitch_Motor, id, Rx_Buffer->Rx_Data);
-            Gimbal_Pitch_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Pitch_Motor);
-            Gimbal_Pitch_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Pitch_Motor);
-            Gimbal_Pitch_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Pitch_Motor);
-            break;
-        default:
-            break;
+            switch (BIT15_BIT8(id))
+            {
+            case 0x0B:
+                RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Yaw_Motor, id, Rx_Buffer->Rx_Data);
+                Gimbal_Yaw_Motor_Angle  = Gimbal_Yaw_Motor.mechPos_valid
+                                        ? Gimbal_Yaw_Motor.mechPos
+                                        : RobStride_RS05_Get_Now_Angle(&Gimbal_Yaw_Motor);
+                Gimbal_Yaw_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Yaw_Motor);
+                Gimbal_Yaw_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Yaw_Motor);
+                break;
+            case 0x0C:
+                RobStride_RS05_CAN_RxCpltCallback(&Gimbal_Pitch_Motor, id, Rx_Buffer->Rx_Data);
+                Gimbal_Pitch_Motor_Angle  = RobStride_RS05_Get_Now_Angle(&Gimbal_Pitch_Motor);
+                Gimbal_Pitch_Motor_Omega  = RobStride_RS05_Get_Now_Omega(&Gimbal_Pitch_Motor);
+                Gimbal_Pitch_Motor_Torque = RobStride_RS05_Get_Now_Torque(&Gimbal_Pitch_Motor);
+                break;
+            default:
+                break;
+            }
         }
+        else if ((comm_type == 0x11U) && (BIT15_BIT8(id) == 0x0B))
+        {
+            RobStride_RS05_Param_RxCpltCallback(&Gimbal_Yaw_Motor, Rx_Buffer->Rx_Data);
+            if (Gimbal_Yaw_Motor.mechPos_valid)
+            {
+                Gimbal_Yaw_Motor_Angle = Gimbal_Yaw_Motor.mechPos;
+            }
+        }
+        return;
     }
 
     switch (Rx_Buffer->Header.Identifier)

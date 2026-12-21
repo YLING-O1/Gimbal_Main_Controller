@@ -8,6 +8,7 @@
  * 周期回调使用角度环和速度环计算电流指令，就绪检查负责掉线后的分步恢复。
  */
 #include "dvc_RobStride_RS05.h"
+#include <math.h>
 #include <string.h>
 
 /**
@@ -66,6 +67,18 @@ HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Write(
     data[6] = (uint8_t)((bits >> 16) & 0xFF);
     data[7] = (uint8_t)((bits >> 24) & 0xFF);
 
+    return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
+}
+
+HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Read(
+    FDCAN_HandleTypeDef *hfdcan,
+    Struct_RobStride_Motor_RS05 *motor,
+    uint16_t index)
+{
+    uint8_t data[8] = {0};
+    uint32_t id = (0x11U << 24) | ((uint32_t)motor->host_id << 8) | motor->motor_id;
+    data[0] = (uint8_t)(index & 0xFFU);
+    data[1] = (uint8_t)((index >> 8) & 0xFFU);
     return FDCAN_Send_Data(hfdcan, id, FDCAN_EXTENDED_ID, data);
 }
 
@@ -142,6 +155,8 @@ void RobStride_RS05_Init(
     motor->mode_state = 0U;
     motor->fault_bits = 0U;
     motor->recover_tick_ms = 0U;
+    motor->mechPos = 0.0f;
+    motor->mechPos_valid = 0U;
 }
 
 /**
@@ -341,6 +356,8 @@ void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan,
         //电机断开连接
         motor->Motor_Status = Motor_Status_Disable;
         motor->mode_state = 0U;
+        motor->mechPos = 0.0f;
+        motor->mechPos_valid = 0U;
         PID_Set_I_Error(&motor->PID_Angle, 0.0f);
         PID_Set_I_Error(&motor->PID_Omega, 0.0f);
     }
@@ -447,4 +464,21 @@ uint8_t RobStride_RS05_TIM_Ensure_Ready(FDCAN_HandleTypeDef *hfdcan, Struct_RobS
         motor->recover_tick_ms = 0U; /* 200 ms 后重试下一轮 Set_Mode -> Enable */
     }
     return 0U;
+}
+
+void RobStride_RS05_Param_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, const uint8_t *Rx_Data)
+{
+    uint16_t index = (uint16_t)Rx_Data[0] | ((uint16_t)Rx_Data[1] << 8);
+    if (index == 0x7019U)
+    {
+        float val = 0.0f;
+        memcpy(&val, &Rx_Data[4], sizeof(val));
+        if (isfinite(val))
+        {
+            motor->mechPos = val;
+            motor->mechPos_valid = 1U;
+            motor->Flag++;
+            motor->Motor_Status = Motor_Status_Enable;
+        }
+    }
 }

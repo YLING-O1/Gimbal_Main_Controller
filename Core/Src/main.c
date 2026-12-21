@@ -107,14 +107,12 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
       if (SD_State == GIMBAL_STABILIZATION)
       {
-        if (yaw_ready && pitch_ready)
+        if (yaw_ready)
         {
           App_Gimbal_Stabilization(&rc_input, 0.001f);
         }
         else
         {
-          /* 未就绪轴本拍已由 Ensure_Ready 发恢复帧，这里只给已就绪的那一轴发 0 A */
-          if (yaw_ready)   RobStride_RS05_Output(&hfdcan2, &Gimbal_Yaw_Motor, 0.0f);
           if (pitch_ready) RobStride_RS05_Output(&hfdcan2, &Gimbal_Pitch_Motor, 0.0f);
           App_Gimbal_Reset_Stabilization_Target();
         }
@@ -232,6 +230,20 @@ int main(void)
     // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 3.0f);
     // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 5.0f);
     // HAL_Delay(1000);
+
+    static uint32_t last_yaw_mechpos_ms = 0U;
+    uint32_t now_ms = HAL_GetTick();
+    if ((now_ms - last_yaw_mechpos_ms) >= 5U)
+    {
+      uint32_t primask = __get_PRIMASK();
+      __disable_irq();
+      if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan2) >= 2U)
+      {
+        last_yaw_mechpos_ms = now_ms;
+        Private_RobStride_RS05_Single_Parameter_Read(&hfdcan2, &Gimbal_Yaw_Motor, 0x7019U);
+      }
+      __set_PRIMASK(primask);
+    }
 
     App_IMU_Data_Processing();
     App_Data_Exchange_Send_Gimbal();

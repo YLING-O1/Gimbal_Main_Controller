@@ -12,6 +12,8 @@
 #define GIMBAL_MAIN_CONTROLLER_DVC_ROBSTRIDE_RS05_H
 
 #include <stdint.h>
+#include <string.h>
+
 #include "alg_PID.h"
 #include "drv_can.h"
 
@@ -104,6 +106,7 @@ typedef struct
     // float    limit_cur;      /**< 0x7018 RW 速度模式和位置模式的电流上限，0～16 A */
 
     float    mechPos;                               /**< 0x7019 只读负载端计圈机械角（rad）。 */
+    uint8_t  mechPos_valid;                         /**< 非零表示已收到有效的 0x7019 反馈。 */
     float    iqf;                                   /**< 0x701A 只读滤波后 Iq 电流，范围为 −16 至 16 A。 */
     float    mechVel;                               /**< 0x701B 只读负载端角速度，范围为 −33 至 33 rad/s。 */
     // float    VBUS;           /**< 0x701C R  母线电压，单位 V */
@@ -154,6 +157,11 @@ HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Write(
     uint16_t index,
     float value);
 
+HAL_StatusTypeDef Private_RobStride_RS05_Single_Parameter_Read(
+    FDCAN_HandleTypeDef *hfdcan,
+    Struct_RobStride_Motor_RS05 *motor,
+    uint16_t index);
+
 /**
  * @brief 向 RS05 写入整数形式的模式参数。
  *
@@ -189,48 +197,56 @@ void RobStride_RS05_Output(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_R
  * 返回最近一帧编码器读数线性换算的角度（rad），驱动未在此基础上累计圈数。
  */
 float RobStride_RS05_Get_Now_Angle(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 角速度。
  *
  * 返回由 16 位反馈值映射到 −50 至 50 rad/s 的结果。
  */
 float RobStride_RS05_Get_Now_Omega(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 扭矩反馈。
  *
  * 反馈原始值映射到 −5.5 至 5.5 后再乘以 1.06，返回已修正的数值。
  */
 float RobStride_RS05_Get_Now_Torque(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的整数温度。
  *
  * 接口按 uint8_t 返回摄氏温度，需要保留小数时可读取 Now_Temperature 字段。
  */
 uint8_t RobStride_RS05_Get_Now_Temperature(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的本地控制方式。
  *
  * 返回周期控制所选的计算分支，电机回传的运行状态另存于 mode_state。
  */
 Enum_Control_Method RobStride_RS05_Get_Control_Method(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的目标角度。
  *
  * 返回本地角度环保存的参考角（rad），与角度反馈使用同一基准。
  */
 float RobStride_RS05_Get_Target_Angle(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的目标角速度字段。
  *
  * 速度环使用 rad/s。角度模式会将角度环输出写入该字段。
  */
 float RobStride_RS05_Get_Target_Omega(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的目标扭矩字段。
  *
  * 返回本地缓存的 Target_Torque，当前周期控制的扭矩分支实际读取 Target_Omega。
  */
 float RobStride_RS05_Get_Target_Torque(Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 读取 RS05 的本地输出缓存。
  *
@@ -244,24 +260,28 @@ float RobStride_RS05_Get_Out(Struct_RobStride_Motor_RS05 *motor);
  * 下次周期计算按该方式选择控制分支，电机运行模式需通过参数写入接口另外设置。
  */
 void RobStride_RS05_Set_Control_Method(Struct_RobStride_Motor_RS05 *motor, Enum_Control_Method control_method);
+
 /**
  * @brief 设置 RS05 角度环目标。
  *
  * 单位为 rad，角度模式下根据目标与反馈之差计算速度环参考值。
  */
 void RobStride_RS05_Set_Target_Angle(Struct_RobStride_Motor_RS05 *motor, float target_angle);
+
 /**
  * @brief 设置 RS05 的目标角速度字段。
  *
  * 速度模式将此值用作角速度参考（rad/s），角度模式会用外环计算结果覆盖它。
  */
 void RobStride_RS05_Set_Target_Omega(Struct_RobStride_Motor_RS05 *motor, float target_omega);
+
 /**
  * @brief 设置 RS05 的目标扭矩字段。
  *
  * 仅写入本地 Target_Torque，当前周期控制的扭矩分支未读取此字段。
  */
 void RobStride_RS05_Set_Target_Torque(Struct_RobStride_Motor_RS05 *motor, float target_torque);
+
 /**
  * @brief 更新 RS05 的本地输出缓存。
  *
@@ -275,12 +295,14 @@ void RobStride_RS05_Set_Out(Struct_RobStride_Motor_RS05 *motor, float out);
  * 从标识符提取运行状态和故障位，按大端顺序解码 8 字节数据并更新角度、角速度、扭矩及温度。
  */
 void RobStride_RS05_CAN_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, uint32_t can_id, uint8_t *Rx_Data);
+
 /**
  * @brief 根据 RS05 接收计数更新在线状态。
  *
  * 两次检测之间没有新反馈时清除运行状态，并将角度环与速度环积分误差置零。
  */
 void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 按 RS05 控制方式计算并发送电流指令。
  *
@@ -291,6 +313,7 @@ void RobStride_RS05_TIM_Alive_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan,
  * @param motor 已初始化的 RS05 电机对象。
  */
 void RobStride_RS05_TIM_PID_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
+
 /**
  * @brief 检查 RS05 是否就绪并推进恢复流程。
  *
@@ -299,4 +322,6 @@ void RobStride_RS05_TIM_PID_PeriodElapsedCallback(FDCAN_HandleTypeDef *hfdcan, S
  */
 uint8_t RobStride_RS05_TIM_Ensure_Ready(FDCAN_HandleTypeDef *hfdcan, Struct_RobStride_Motor_RS05 *motor);
 
-#endif //GIMBAL_MAIN_CONTROLLER_DVC_ROBSTRIDE_RS05_H
+void RobStride_RS05_Param_RxCpltCallback(Struct_RobStride_Motor_RS05 *motor, const uint8_t *Rx_Data);
+
+#endif
