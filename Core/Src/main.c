@@ -143,7 +143,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
   }
   else if (htim->Instance == TIM4)     /* 1 s */
   {
-
+    // 每秒翻转一次运行指示灯
+    HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
   }
 }
 
