@@ -18,8 +18,8 @@
 #define GIMBAL_MANUAL_YAW_DEADBAND_US   20      /* Yaw 摇杆中位死区（us） */
 #define GIMBAL_MANUAL_YAW_MAX_OMEGA     3.0f    /* Yaw 手动最大角速度（rad/s） */
 
-#define GIMBAL_MANUAL_PITCH_MIN_RAD     -0.0500f   /* Pitch 软下限位（物理硬限位 -0.000198 rad） */
-#define GIMBAL_MANUAL_PITCH_MAX_RAD     0.3274f    /* Pitch 软上限位（物理硬限位  0.285271 rad） */
+#define GIMBAL_MANUAL_PITCH_MIN_RAD     -0.041715f   /* Pitch 软下限位 */
+#define GIMBAL_MANUAL_PITCH_MAX_RAD     0.324805f    /* Pitch 软上限位 */
 
 /* SA 从失能切到使能时的双轴归位参数 */
 #define GIMBAL_HOME_YAW_SPEED_RAD_S     2.5f       /* Yaw 归位最大角速度（rad/s） */
@@ -30,7 +30,7 @@
 #define GIMBAL_HOME_TIMEOUT_MS          3000U      /* 归位超时保护时间（ms） */
 
 /**
- * @brief 云台反馈对象与关节角换算参数。
+ * @brief 云台反馈对象与关节角换算参数
  *
  * 将电机反馈角减去机械零位，乘以方向系数后除以传动比，得到对应的关节角。
  * 若反馈已经是减速后的输出轴角度，应避免重复折算减速比。
