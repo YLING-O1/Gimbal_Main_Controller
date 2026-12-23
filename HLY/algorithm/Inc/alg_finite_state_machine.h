@@ -8,12 +8,10 @@
  * 提供初始化、状态切换和周期计数接口，计数单位由调用周期决定。
  */
 
-
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FINITE_STATE_MACHINE_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_FINITE_STATE_MACHINE_H
 
 #include <stdint.h>
-#include <stddef.h>
 
 #define STATUS_MAX (10)
 

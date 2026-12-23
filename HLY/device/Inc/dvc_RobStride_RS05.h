@@ -11,11 +11,10 @@
 #ifndef GIMBAL_MAIN_CONTROLLER_DVC_ROBSTRIDE_RS05_H
 #define GIMBAL_MAIN_CONTROLLER_DVC_ROBSTRIDE_RS05_H
 
-#include <stdint.h>
-#include <string.h>
-
 #include "alg_PID.h"
 #include "drv_can.h"
+#include <stdint.h>
+#include <string.h>
 
 #define BIT28_BIT24(x) (((uint32_t)(x) & 0x1F000000) >> 24)
 #define BIT23_BIT8(x)  (((uint32_t)(x) & 0xFFFF00) >> 8)

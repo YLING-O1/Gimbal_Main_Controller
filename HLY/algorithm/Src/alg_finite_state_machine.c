@@ -9,6 +9,7 @@
  */
 
 #include "alg_finite_state_machine.h"
+#include <stddef.h>
 
 /**
  * @brief 初始化有限状态机。

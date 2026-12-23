@@ -16,7 +16,6 @@
 #include "alg_clear_malfunction.h"
 #include "alg_heat_control.h"
 #include "alg_heat_control_no_referee_system.h"
-#include "drv_math.h"
 #include "dvc_DJI_M2006.h"
 #include "dvc_DJI_M3508.h"
 

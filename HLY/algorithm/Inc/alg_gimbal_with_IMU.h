@@ -8,13 +8,11 @@
  * 控制前须配置四个 PID，并将解算得到的电机角速度写入控制器反馈字段。
  */
 
-
 #ifndef GIMBAL_ALG_GIMBAL_WITH_IMU_H
 #define GIMBAL_ALG_GIMBAL_WITH_IMU_H
 
 #include "alg_PID.h"
 #include "alg_rotation_matrix.h"
-
 
 /**
  * @brief 云台双轴串级 PID 控制器。

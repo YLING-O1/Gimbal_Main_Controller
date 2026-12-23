@@ -7,6 +7,7 @@
  * 声明各电机对象、反馈变量、电流限幅和 FDCAN2 接收回调。
  * 目标角度使用 rad，角速度使用 rad/s，云台电流使用 A。
  */
+
 #ifndef GIMBAL_G4_APP_MOTOR_H
 #define GIMBAL_G4_APP_MOTOR_H
 
@@ -50,9 +51,9 @@ extern float Gimbal_Pitch_Motor_Omega;
 extern float Gimbal_Pitch_Motor_Angle;
 
 /**
- * @brief RS05 电机启动阶段标识。
+ * @brief RS05 电机启动阶段标识
  *
- * 用于区分停止、设置模式、请求使能、等待反馈与运行阶段。
+ * 用于区分停止、设置模式、请求使能、等待反馈与运行阶段
  */
 typedef enum
 {
@@ -83,6 +84,7 @@ typedef struct
  * 输入和上限单位为 A，abs_max 应为非负有限值。电流指令为 NaN 或无穷大时返回零。
  */
 float Gimbal_Clamp_Current(float value, float abs_max);
+
 /**
  * @brief 初始化 FDCAN2、发射机构电机与双轴云台电机。
  *
@@ -90,26 +92,15 @@ float Gimbal_Clamp_Current(float value, float abs_max);
  * 初始化包含阻塞延时，应在系统节拍正常运行的前台执行。
  */
 void App_Gimbal_Motor_Init(void);
+
 /**
  * @brief 分发 FDCAN2 电机反馈并更新应用层缓存。
  *
  * 按标准帧 ID 区分两侧摩擦轮与拨弹盘，按扩展帧中的主机和电机 ID 区分两轴 RS05。
  */
 void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer);
-/**
- * @brief 写入发射机构和手动云台的电机目标。
- *
- * 设置两侧摩擦轮、拨弹盘及 Yaw 的目标角速度（rad/s）和 Pitch 目标角（rad）。
- * 当前实现未使用 gimbal_yaw_motor_angle，电机计算与发送由周期任务处理。
- */
-void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
-                          float  friction_wheel_motor_right_target_omega,
-                          float feeding_disc_motor_target_omega,
-                          float gimbal_yaw_motor_omega,
-                          float gimbal_yaw_motor_angle,
-                          float gimbal_pitch_motor_angle);
 
 #ifdef __cplusplus
 }
 #endif
-#endif /* GIMBAL_G4_APP_MOTOR_H */
+#endif

@@ -8,10 +8,8 @@
  * 角度使用 rad；返回的动态矩阵由调用方通过 Free_Matrix 释放。
  */
 
-
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H
 #define ALL_DIRECTIONAL_WHEEL_CHASSIS_ROTATION_MATRIX_H
-
 
 /**
  * @brief 三轴惯性测量值、姿态角和温度。

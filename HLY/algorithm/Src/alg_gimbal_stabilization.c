@@ -7,8 +7,8 @@
  * 将操作输入与底盘运动补偿合成参考角速度，应用速度和机械角限位后积分得到目标角。
  * 本模块提供角度与角速度参考值，电机控制环由上层调度。
  */
-#include "alg_gimbal_stabilization.h"
 
+#include "alg_gimbal_stabilization.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>

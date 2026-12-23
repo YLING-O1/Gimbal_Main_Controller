@@ -238,10 +238,6 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-    // App_Gimbal_Motor_Run(0.0f, 0.0f,
-    //                      14.0f, 10.0f,
-    //                      0.0f, 2.0f);
-
     // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 455.0f);
     // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -455.0f);
     // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 8.0f);

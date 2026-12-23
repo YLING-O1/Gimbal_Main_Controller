@@ -9,7 +9,6 @@
  */
 
 #include "alg_launching_mechanism.h"
-
 #include <float.h>
 #include <stddef.h>
 

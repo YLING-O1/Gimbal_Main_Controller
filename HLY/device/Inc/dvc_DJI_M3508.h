@@ -11,7 +11,6 @@
 #ifndef MOTOR_DJI_M3508_H
 #define MOTOR_DJI_M3508_H
 
-#include "stm32g4xx_hal.h"
 #include "drv_can.h"
 #include "alg_PID.h"
 

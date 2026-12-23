@@ -8,7 +8,6 @@
  * 角度使用 rad、角速度使用 rad/s，输出为模型坐标系下的扭矩，单位 N*m。
  */
 
-
 #ifndef GIMBAL_ALG_RESISTANCE_AND_GRAVITY_COMPENSATION_H
 #define GIMBAL_ALG_RESISTANCE_AND_GRAVITY_COMPENSATION_H
 

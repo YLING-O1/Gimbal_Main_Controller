@@ -9,7 +9,6 @@
  */
 
 #include "alg_heat_control_no_referee_system.h"
-
 #include <float.h>
 #include <stddef.h>
 

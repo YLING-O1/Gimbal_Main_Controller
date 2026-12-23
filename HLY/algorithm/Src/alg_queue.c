@@ -9,6 +9,8 @@
  */
 
 #include "alg_queue.h"
+#include <stdlib.h>
+#include <string.h>
 
 /**
  * @brief 初始化循环队列，动态分配存储空间。

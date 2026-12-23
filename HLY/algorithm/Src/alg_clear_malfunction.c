@@ -9,7 +9,6 @@
  */
 
 #include "alg_clear_malfunction.h"
-
 #include <float.h>
 #include <stddef.h>
 

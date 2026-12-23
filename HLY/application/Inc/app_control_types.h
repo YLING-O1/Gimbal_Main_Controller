@@ -6,8 +6,10 @@
  *
  * 两个策略接口共享同一套状态布局；一次性命令只在当前控制周期有效。
  */
+
 #ifndef APP_CONTROL_TYPES_H
 #define APP_CONTROL_TYPES_H
+
 #include <stdint.h>
 #include <stddef.h>
 

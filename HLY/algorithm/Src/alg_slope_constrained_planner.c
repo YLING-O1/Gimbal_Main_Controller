@@ -6,9 +6,8 @@
  *
  * 根据规划值与目标值的相对方向选择步长，剩余差值不超过步长时直接到达目标。
  * 实测值优先模式下，可用当前规划值与目标之间的实测值作为本次更新的起点。
- *
- * Created by 34285 on 2026/7/16.
  */
+
 #include "alg_slope_constrained_planner.h"
 #include <math.h>
 #include <stddef.h>

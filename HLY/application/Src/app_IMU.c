@@ -7,10 +7,11 @@
  * 在前台更新温控，读取加速度与角速度并扣除陀螺仪静止零偏。
  * 根据采样间隔更新姿态四元数，向云台控制模块提供以 rad 表示的欧拉角和连续偏航角。
  */
+
 #include "app_IMU.h"
 #include "app_gimbal.h"
-#include <math.h>
 #include "stm32g4xx_hal.h"
+#include <math.h>
 
 /* app_IMU.h 注释中实测的三轴角速度静止零偏（单位 rad/s） */
 #define BMI088_GYRO_BIAS_X   (-0.002448f)

@@ -6,8 +6,6 @@
  *
  * 声明目标值、实测值、每周期增减步长和规划输出的设置与读取接口。
  * 增量与减量均为单次更新的变化量，实际变化速率取决于调用周期。
- *
- * Created by 34285 on 2026/7/16.
  */
 
 #ifndef ALL_DIRECTIONAL_WHEEL_CHASSIS_ALG_SLOPE_H

@@ -11,10 +11,10 @@
 #ifndef GIMBAL_MAIN_CONTROLLER_APP_DATA_EXCHANGE_H
 #define GIMBAL_MAIN_CONTROLLER_APP_DATA_EXCHANGE_H
 
-#include <stdbool.h>
 #include "alg_rotation_matrix.h"
 #include "drv_can.h"
 #include "stm32g4xx_hal.h"
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {

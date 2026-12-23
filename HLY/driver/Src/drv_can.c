@@ -8,7 +8,6 @@
  * 为电机分配分组控制报文中的发送槽，周期回调提交 FDCAN2 的 0x1FF 报文。
  */
 
-
 #include "drv_can.h"
 #include "app_motor.h"
 #include <string.h>

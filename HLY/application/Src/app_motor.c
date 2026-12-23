@@ -8,9 +8,9 @@
  * 目标设置接口写入角度和角速度，周期控制任务负责后续计算与发送。
  */
 
-#include "stm32g4xx_hal.h"
 #include "alg_PID.h"
 #include "app_motor.h"
+#include "stm32g4xx_hal.h"
 
 Struct_RM_Motor_M3508 Friction_Wheel_Motor_Left;
 Struct_RM_Motor_M3508 Friction_Wheel_Motor_Right;
@@ -226,25 +226,3 @@ void App_Gimbal_Motor_Callback(Struct_FDCAN_Rx_Buffer *Rx_Buffer)
     }
 }
 
-/**
- * @brief 写入发射机构和手动云台的电机目标。
- *
- * 设置两侧摩擦轮、拨弹盘及 Yaw 的目标角速度（rad/s）和 Pitch 目标角（rad）。
- * 当前实现未使用 gimbal_yaw_motor_angle，电机计算与发送由周期任务处理。
- */
-void App_Gimbal_Motor_Run(float friction_wheel_motor_left_target_omega,
-                          float  friction_wheel_motor_right_target_omega,
-                          float feeding_disc_motor_target_omega,
-                          float gimbal_yaw_motor_omega,
-                          float gimbal_yaw_motor_angle,
-                          float gimbal_pitch_motor_angle)
-{
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, friction_wheel_motor_left_target_omega);
-    DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, friction_wheel_motor_right_target_omega);
-
-    DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, feeding_disc_motor_target_omega);
-
-    RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, gimbal_yaw_motor_omega);
-    //RobStride_RS05_Set_Target_Angle(&Gimbal_Yaw_Motor, gimbal_yaw_motor_angle);
-    RobStride_RS05_Set_Target_Angle(&Gimbal_Pitch_Motor, gimbal_pitch_motor_angle);
-}

@@ -7,6 +7,7 @@
  * 在模型坐标系中计算补偿扭矩，电机安装方向、减速比和扭矩到电流的换算由上层处理。
  * 角度、角速度、长度、质量和扭矩分别使用 rad、rad/s、m、kg 和 N·m。
  */
+
 #include "alg_gimbal_compensation.h"
 #include <math.h>
 #include <stddef.h>

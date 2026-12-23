@@ -9,7 +9,6 @@
  */
 
 #include "alg_heat_control.h"
-
 #include <float.h>
 #include <stddef.h>
 

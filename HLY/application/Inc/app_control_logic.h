@@ -11,10 +11,9 @@
 #ifndef GIMBAL_ALG_CONTROL_LOGIC_H
 #define GIMBAL_ALG_CONTROL_LOGIC_H
 
+#include "drv_math.h"
 #include <stdint.h>
 #include <stddef.h>
-
-#include "drv_math.h"
 
 // 宏定义最大角速度，映射鼠标移动参数
 #define W_MAX (4.0f * PI)

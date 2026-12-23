@@ -9,6 +9,8 @@
  */
 
 #include "alg_filter.h"
+#include <math.h>
+#include <stdlib.h>
 
 /* 私有数学辅助函数 */
 /**
