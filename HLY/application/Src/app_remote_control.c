@@ -9,7 +9,6 @@
  */
 
 #include "app_remote_control.h"
-
 #include "app_data_exchange.h"
 #include "app_gimbal.h"
 #include "app_launch_system.h"
