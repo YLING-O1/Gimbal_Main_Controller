@@ -238,18 +238,6 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 
-    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 455.0f);
-    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -455.0f);
-    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 8.0f);
-    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 10.0f);
-    // HAL_Delay(1000);
-    //
-    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 420.0f);
-    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -420.0f);
-    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 3.0f);
-    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 5.0f);
-    // HAL_Delay(1000);
-
     static uint32_t last_yaw_mechpos_ms = 0U;
     uint32_t now_ms = HAL_GetTick();
     if ((now_ms - last_yaw_mechpos_ms) >= 5U)
@@ -268,6 +256,18 @@ int main(void)
     App_Data_Exchange_Send_Gimbal();
     App_Remote_Control();
     IWDG_Independent_Feed();
+
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 455.0f);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -455.0f);
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 8.0f);
+    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 10.0f);
+    // HAL_Delay(1000);
+    //
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Left, 420.0f);
+    // DJI_M3508_Set_Target_Omega(&Friction_Wheel_Motor_Right, -420.0f);
+    // DJI_M2006_Set_Target_Omega(&Feeding_Disc_Motor, 3.0f);
+    // RobStride_RS05_Set_Target_Omega(&Gimbal_Yaw_Motor, 5.0f);
+    // HAL_Delay(1000);
 
   }
   /* USER CODE END 3 */
