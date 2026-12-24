@@ -18,8 +18,8 @@
 #define GIMBAL_MANUAL_YAW_DEADBAND_US   20      /* Yaw 摇杆中位死区（us） */
 #define GIMBAL_MANUAL_YAW_MAX_OMEGA     3.0f    /* Yaw 手动最大角速度（rad/s） */
 
-#define GIMBAL_MANUAL_PITCH_MIN_RAD     -0.041715f   /* Pitch 软下限位 */
-#define GIMBAL_MANUAL_PITCH_MAX_RAD     0.324805f    /* Pitch 软上限位 */
+#define GIMBAL_MANUAL_PITCH_MIN_RAD     -0.1200f   /* Pitch 软下限位 */
+#define GIMBAL_MANUAL_PITCH_MAX_RAD     0.2850f    /* Pitch 软上限位 */
 
 /* SA 从失能切到使能时的双轴归位参数 */
 #define GIMBAL_HOME_YAW_SPEED_RAD_S     2.5f       /* Yaw 归位最大角速度（rad/s） */

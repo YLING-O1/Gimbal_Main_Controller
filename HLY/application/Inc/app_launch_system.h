@@ -28,7 +28,7 @@ extern "C" {
 #define SHOOT_FRICTION_SLOPE_STEP     0.5f      /* 斜坡单拍增量（rad/s / ms，0.5 对应 500 rad/s²，0->450 约 0.9 s） */
 
 #define SHOOT_FEEDING_DIR             ( 1.0f)   /* 拨弹盘正向供弹方向（+1 或 -1） */
-#define SHOOT_REQUEST_FREQ_HZ         5.0f      /* 开火时请求的期望弹频（发/秒），会被热量算法自动限频 */
+#define SHOOT_REQUEST_FREQ_HZ         2.0f      /* 开火时请求的期望弹频（发/秒），会被热量算法自动限频 */
 
 extern Struct_Clear_Malfunction_Config clear_malfunction_config;
 extern Struct_Clear_Malfunction clear_malfunction;
