@@ -1,11 +1,11 @@
 /**
  * @file drv_can.c
- * @brief STM32G474 FDCAN 经典 CAN 帧收发与电机报文管理。
+ * @brief STM32G474 FDCAN 经典 CAN 帧收发与电机报文管理
  * @author YLING
  * @date 2026/12/20
  *
- * 配置接收过滤器并分发 FIFO0 和 FIFO1 收到的消息，支持标准帧与扩展帧发送。
- * 为电机分配分组控制报文中的发送槽，周期回调提交 FDCAN2 的 0x1FF 报文。
+ * 配置接收过滤器并分发 FIFO0 和 FIFO1 收到的消息，支持标准帧与扩展帧发送
+ * 为电机分配分组控制报文中的发送槽，周期回调提交 FDCAN2 的 0x1FF 报文
  */
 
 #include "drv_can.h"
@@ -36,9 +36,9 @@ uint8_t CAN3_0x1FE_Tx_Data[8];
 uint8_t CAN3_0x2FE_Tx_Data[8];
 
 /**
- * @brief 定位电机在分组 CAN 报文中的发送槽。
+ * @brief 定位电机在分组 CAN 报文中的发送槽
  *
- * 按总线和电机 ID 返回静态缓冲区中对应的两个字节，未匹配时返回空指针。
+ * 按总线和电机 ID 返回静态缓冲区中对应的两个字节，未匹配时返回空指针
  *
  * @param hfdcan CAN编号
  * @param Motor_ID CAN ID
@@ -51,187 +51,187 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
     {
         switch (Motor_ID)
         {
-            case (RM_Motor_ID_0x201):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x202):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x203):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[4]);
-                }
-                break;
-            case (RM_Motor_ID_0x204):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[6]);
-                }
-                break;
-            case (RM_Motor_ID_0x205):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x206):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x207):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[4]);
-                }
-                break;
-            case (RM_Motor_ID_0x208):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[6]);
-                }
-                break;
-            case (RM_Motor_ID_0x209):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x20A):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x20B):
-                {
-                    tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[4]);
-                }
-                break;
-            default:
-                break;
+        case RM_Motor_ID_0x201:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x202:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x203:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x204:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x205:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x206:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x207:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x208:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x209:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x20A:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x20B:
+        {
+            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[4]);
+        }
+        break;
+        default:
+            break;
         }
     }
     else if (hfdcan->Instance == FDCAN2)
     {
         switch (Motor_ID)
         {
-            case (RM_Motor_ID_0x201):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x202):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x203):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[4]);
-                }
-                break;
-            case (RM_Motor_ID_0x204):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[6]);
-                }
-                break;
-            case (RM_Motor_ID_0x205):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x206):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x207):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[4]);
-                }
-                break;
-            case (RM_Motor_ID_0x208):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[6]);
-                }
-                break;
-            case (RM_Motor_ID_0x209):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[0]);
-                }
-                break;
-            case (RM_Motor_ID_0x20A):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[2]);
-                }
-                break;
-            case (RM_Motor_ID_0x20B):
-                {
-                    tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[4]);
-                }
-                break;
-            default:
-                break;
+        case RM_Motor_ID_0x201:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x202:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x203:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x204:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x205:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x206:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x207:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x208:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x209:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x20A:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x20B:
+        {
+            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[4]);
+        }
+        break;
+        default:
+            break;
         }
     }
     else if (hfdcan->Instance == FDCAN3)
     {
         switch (Motor_ID)
         {
-        case (RM_Motor_ID_0x201):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[0]);
-            }
-            break;
-        case (RM_Motor_ID_0x202):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[2]);
-            }
-            break;
-        case (RM_Motor_ID_0x203):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[4]);
-            }
-            break;
-        case (RM_Motor_ID_0x204):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[6]);
-            }
-            break;
-        case (RM_Motor_ID_0x205):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[0]);
-            }
-            break;
-        case (RM_Motor_ID_0x206):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[2]);
-            }
-            break;
-        case (RM_Motor_ID_0x207):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[4]);
-            }
-            break;
-        case (RM_Motor_ID_0x208):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[6]);
-            }
-            break;
-        case (RM_Motor_ID_0x209):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[0]);
-            }
-            break;
-        case (RM_Motor_ID_0x20A):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[2]);
-            }
-            break;
-        case (RM_Motor_ID_0x20B):
-            {
-                tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[4]);
-            }
-            break;
+        case RM_Motor_ID_0x201:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x202:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x203:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x204:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x205:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x206:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x207:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[4]);
+        }
+        break;
+        case RM_Motor_ID_0x208:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[6]);
+        }
+        break;
+        case RM_Motor_ID_0x209:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[0]);
+        }
+        break;
+        case RM_Motor_ID_0x20A:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[2]);
+        }
+        break;
+        case RM_Motor_ID_0x20B:
+        {
+            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[4]);
+        }
+        break;
         default:
             break;
         }
@@ -240,9 +240,9 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
 }
 
 /**
- * @brief 启动 FDCAN 并启用接收通知。
+ * @brief 启动 FDCAN 并启用接收通知
  *
- * 为 FDCAN2 或 FDCAN3 保存接收回调、设置过滤规则，并开启 FIFO0 和 FIFO1 新消息中断。
+ * 为 FDCAN2 或 FDCAN3 保存接收回调、设置过滤规则，并开启 FIFO0 和 FIFO1 新消息中断
  *
  * @param hfdcan FDCAN句柄
  * @param Callback_Function 处理回调函数
@@ -298,7 +298,7 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
 /**
  * @brief 配置 FDCAN 标准帧掩码过滤器
  *
- * 按指定索引写入匹配 ID 和掩码，接收去向由 filter_config 选择。
+ * 按指定索引写入匹配 ID 和掩码，接收去向由 filter_config 选择
  *
  * @param hfdcan FDCAN句柄
  * @param filter_index 滤波器编号
@@ -324,9 +324,9 @@ void FDCAN_Filter_Mask_Config(FDCAN_HandleTypeDef *hfdcan, uint32_t filter_index
 }
 
 /**
- * @brief 发送 8 字节经典 CAN 标准帧或扩展帧。
+ * @brief 发送 8 字节经典 CAN 标准帧或扩展帧
  *
- * 校验标识符类型和取值范围后将数据加入发送队列，调用方须提供至少 8 字节的有效数据。
+ * 校验标识符类型和取值范围后将数据加入发送队列，调用方须提供至少 8 字节的有效数据
  *
  * @param hfdcan 已初始化并启动的 FDCAN 句柄
  * @param ID 标准帧范围 0~0x7FF，扩展帧范围 0~0x1FFFFFFF
@@ -380,9 +380,9 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
 }
 
 /**
- * @brief 周期发送 FDCAN2 的 0x1FF 电机控制帧。
+ * @brief 周期发送 FDCAN2 的 0x1FF 电机控制帧
  *
- * 将 CAN2_0x1FF_Tx_Data 中的 8 字节作为标准帧提交，调用前应先更新对应电机的发送槽。
+ * 将 CAN2_0x1FF_Tx_Data 中的 8 字节作为标准帧提交，调用前应先更新对应电机的发送槽
  */
 void FDCAN_TIM_PeriodElapsedCallback(void)
 {
@@ -390,12 +390,12 @@ void FDCAN_TIM_PeriodElapsedCallback(void)
 }
 
 /**
- * @brief 处理 FDCAN 接收 FIFO0 的新消息中断。
+ * @brief 处理 FDCAN 接收 FIFO0 的新消息中断
  *
- * 按总线实例读取一帧，读取成功且已注册回调时，将管理对象中的接收缓冲区交给回调。
+ * 按总线实例读取一帧，读取成功且已注册回调时，将管理对象中的接收缓冲区交给回调
  *
- * @param hfdcan 触发中断的 FDCAN 句柄。
- * @param RxFifo0ITs FIFO0 中断标志。
+ * @param hfdcan 触发中断的 FDCAN 句柄
+ * @param RxFifo0ITs FIFO0 中断标志
  */
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
@@ -439,12 +439,12 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 }
 
 /**
- * @brief 处理 FDCAN 接收 FIFO1 的新消息中断。
+ * @brief 处理 FDCAN 接收 FIFO1 的新消息中断
  *
- * 检查 FIFO1 的新消息标志，循环排空 FIFO1 并将帧头和数据交给对应总线的接收回调。
+ * 检查 FIFO1 的新消息标志，循环排空 FIFO1 并将帧头和数据交给对应总线的接收回调
  *
- * @param hfdcan 触发中断的 FDCAN 句柄。
- * @param RxFifo1ITs FIFO1 中断标志。
+ * @param hfdcan 触发中断的 FDCAN 句柄
+ * @param RxFifo1ITs FIFO1 中断标志
  */
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 {

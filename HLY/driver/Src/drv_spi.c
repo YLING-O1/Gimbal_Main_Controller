@@ -1,20 +1,20 @@
 /**
  * @file drv_spi.c
- * @brief 管理一次 SPI 全双工交换的片选和超时。
+ * @brief 管理一次 SPI 全双工交换的片选和超时
  * @author YLING
  * @date 2026/12/20
  *
- * 仅在总线就绪后选中器件，传输退出时立即释放片选。
- * 调用方须串行使用同一 SPI 总线，并允许 SysTick 运行。
+ * 仅在总线就绪后选中器件，传输退出时立即释放片选
+ * 调用方须串行使用同一 SPI 总线，并允许 SysTick 运行
  */
 
 #include "drv_spi.h"
 
 /**
- * @brief 在软件片选控制下执行一次阻塞式 SPI 收发。
+ * @brief 在软件片选控制下执行一次阻塞式 SPI 收发
  *
- * 在允许系统节拍运行的前台调用，length 以字节计，timeout_ms 为有限正值。
- * 8 位总线就绪后拉低片选，传输结束或超时后释放片选并返回 HAL 状态。
+ * 在允许系统节拍运行的前台调用，length 以字节计，timeout_ms 为有限正值
+ * 8 位总线就绪后拉低片选，传输结束或超时后释放片选并返回 HAL 状态
  */
 HAL_StatusTypeDef Drv_SPI_Transfer(const Drv_SPI_Device *device,
                                    const uint8_t *tx, uint8_t *rx,

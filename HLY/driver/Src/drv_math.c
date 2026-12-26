@@ -1,20 +1,20 @@
 /**
  * @file drv_math.c
- * @brief 字节序转换、求和、sinc 计算及 RS05 协议量化。
+ * @brief 字节序转换、求和、sinc 计算及 RS05 协议量化
  * @author YLING
  * @date 2026/12/20
  *
- * 实现 16 位和 32 位数据的原地字节序反转与拷贝转换。
- * 为算法层及设备驱动提供不同位宽的求和运算和 sinc 函数计算。
+ * 实现 16 位和 32 位数据的原地字节序反转与拷贝转换
+ * 为算法层及设备驱动提供不同位宽的求和运算和 sinc 函数计算
  */
 
 #include "drv_math.h"
 #include <string.h>
 
 /**
- * @brief 按指定位宽将浮点数映射到无符号整数。
+ * @brief 按指定位宽将浮点数映射到无符号整数
  *
- * 先将输入限制在给定区间，再线性映射到 0 至 2^bits − 1。上限应大于下限，位宽取 1 至 16。
+ * 先将输入限制在给定区间，再线性映射到 0 至 2^bits − 1。上限应大于下限，位宽取 1 至 16
  */
 uint16_t float_to_uint16(float x, float x_min, float x_max, int bits)
 {
@@ -30,11 +30,11 @@ uint16_t float_to_uint16(float x, float x_min, float x_max, int bits)
 }
 
 /**
- * @brief 将浮点数映射为 32 位无符号整数。
+ * @brief 将浮点数映射为 32 位无符号整数
  *
- * 低于下限时返回零，高于上限时返回 UINT32_MAX。区间内使用双精度计算并四舍五入。
+ * 低于下限时返回零，高于上限时返回 UINT32_MAX。区间内使用双精度计算并四舍五入
  *
- * @param x 待映射的输入值。
+ * @param x 待映射的输入值
  * @param x_min   浮点数最小值
  * @param x_max   浮点数最大值
  * @return uint32_t 映射后的 32 位整数 (范围: 0 ~ 4294967295)
@@ -55,9 +55,9 @@ uint32_t float_to_uint32(float x, float x_min, float x_max)
 }
 
 /**
- * @brief 原地交换 16 位数据的字节序。
+ * @brief 原地交换 16 位数据的字节序
  *
- * 将两个字节按高位在前的顺序组合后写回，地址应满足 16 位访问的对齐要求。
+ * 将两个字节按高位在前的顺序组合后写回，地址应满足 16 位访问的对齐要求
  *
  * @param Address 地址
  */
@@ -69,9 +69,9 @@ void Math_Endian_Reverse_16(void *Address)
 }
 
 /**
- * @brief 逆序复制 16 位数据。
+ * @brief 逆序复制 16 位数据
  *
- * 从源地址读取两个字节并反序写入目标地址，源与目标区域应互不重叠。
+ * 从源地址读取两个字节并反序写入目标地址，源与目标区域应互不重叠
  *
  * @param Source 源数据地址
  * @param Destination 目标存储地址
@@ -87,9 +87,9 @@ void Math_Endian_Reverse_16_Copy(void *Source, void *Destination)
 }
 
 /**
- * @brief 原地反转 32 位数据的字节序。
+ * @brief 原地反转 32 位数据的字节序
  *
- * 将四个字节按高位在前的顺序组合后写回，地址应满足 32 位访问的对齐要求。
+ * 将四个字节按高位在前的顺序组合后写回，地址应满足 32 位访问的对齐要求
  *
  * @param Address 地址
  */
@@ -101,9 +101,9 @@ void Math_Endian_Reverse_32(void *Address)
 }
 
 /**
- * @brief 逆序复制 32 位数据。
+ * @brief 逆序复制 32 位数据
  *
- * 将源数据的四个字节按相反顺序写入目标区域，源与目标区域应互不重叠。
+ * 将源数据的四个字节按相反顺序写入目标区域，源与目标区域应互不重叠
  *
  * @param Source 源数据地址
  * @param Destination 目标存储地址
@@ -121,9 +121,9 @@ void Math_Endian_Reverse_32_Copy(void *Source, void *Destination)
 }
 
 /**
- * @brief 累加 8 位无符号数组。
+ * @brief 累加 8 位无符号数组
  *
- * Length 表示元素个数，返回累加结果的低 8 位。
+ * Length 表示元素个数，返回累加结果的低 8 位
  *
  * @param Address 起始地址
  * @param Length 被加的数据的数量, 注意不是字节数
@@ -140,9 +140,9 @@ uint8_t Math_Sum_8(uint8_t *Address, uint32_t Length)
 }
 
 /**
- * @brief 累加 16 位无符号数组。
+ * @brief 累加 16 位无符号数组
  *
- * Length 按 16 位元素计数，返回累加结果的低 16 位。
+ * Length 按 16 位元素计数，返回累加结果的低 16 位
  *
  * @param Address 起始地址
  * @param Length 被加的数据的数量, 注意不是字节数
@@ -159,9 +159,9 @@ uint16_t Math_Sum_16(uint16_t *Address, uint32_t Length)
 }
 
 /**
- * @brief 累加 32 位无符号数组。
+ * @brief 累加 32 位无符号数组
  *
- * Length 按 32 位元素计数，返回累加结果的低 32 位。
+ * Length 按 32 位元素计数，返回累加结果的低 32 位
  *
  * @param Address 起始地址
  * @param Length 被加的数据的数量, 注意不是字节数
@@ -178,21 +178,20 @@ uint32_t Math_Sum_32(uint32_t *Address, uint32_t Length)
 }
 
 /**
- * @brief 计算 sin(x)/x。
+ * @brief 计算 sin(x)/x
  *
- * 当输入绝对值不超过两倍 FLT_EPSILON 时直接返回极限值 1，避免在零点执行除法。
+ * 当输入绝对值不超过两倍 FLT_EPSILON 时直接返回极限值 1，避免在零点执行除法
  *
  * @param x 输入
  * @return float 输出
  */
 float Math_Sinc(float x)
 {
-    //分母为0则按极限求法，调用宏 MATH_ABS
-    if (MATH_ABS(x) <= 2.0f * FLT_EPSILON)
+    //分母为0则按极限求法
+    if (fabsf(x) <= 2.0f * FLT_EPSILON)
     {
         return (1.0f);
     }
 
-    // 在标准 C 语言中处理 float 类型的 sin 需要用 sinf
     return (sinf(x) / x);
 }

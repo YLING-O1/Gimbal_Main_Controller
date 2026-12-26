@@ -1,11 +1,11 @@
 /**
  * @file drv_pwm.c
- * @brief 通过 Timer C 的比较单元 1 调节 PB12 波形。
+ * @brief 通过 Timer C 的比较单元 1 调节 PB12 波形
  * @author YLING
  * @date 2026/12/20
  *
- * 使用周期置位、比较复位和重复事件装载；关闭时直接禁止 TC1 输出。
- * 占空比按实际周期换算，调用者独占该通道。
+ * 使用周期置位、比较复位和重复事件装载；关闭时直接禁止 TC1 输出
+ * 占空比按实际周期换算，调用者独占该通道
  */
 
 #include "drv_pwm.h"
@@ -15,9 +15,9 @@
 static bool ready;
 
 /**
- * @brief 立即关闭 HRTIM1 的 TC1 输出。
+ * @brief 立即关闭 HRTIM1 的 TC1 输出
  *
- * 外设实例和时钟有效时禁止输出，保留 Timer C 计数，可重复调用。
+ * 外设实例和时钟有效时禁止输出，保留 Timer C 计数，可重复调用
  */
 void Drv_PWM_Stop(void)
 {
@@ -27,9 +27,9 @@ void Drv_PWM_Stop(void)
 }
 
 /**
- * @brief 初始化 Timer C 的 PWM 计数。
+ * @brief 初始化 Timer C 的 PWM 计数
  *
- * 先禁止 TC1 输出并清零比较值，完成软件更新后启动计数器，成功后才允许设置占空比。
+ * 先禁止 TC1 输出并清零比较值，完成软件更新后启动计数器，成功后才允许设置占空比
  */
 HAL_StatusTypeDef Drv_PWM_Init(void)
 {
@@ -50,9 +50,9 @@ HAL_StatusTypeDef Drv_PWM_Init(void)
 }
 
 /**
- * @brief 设置 TC1 的 PWM 占空比。
+ * @brief 设置 TC1 的 PWM 占空比
  *
- * 输入单位为千分之一，零表示关闭，1000 表示满占空比。未就绪或输入超范围时关闭输出并返回错误。
+ * 输入单位为千分之一，零表示关闭，1000 表示满占空比。未就绪或输入超范围时关闭输出并返回错误
  */
 HAL_StatusTypeDef Drv_PWM_SetDuty(uint16_t duty_permille)
 {
@@ -70,13 +70,13 @@ HAL_StatusTypeDef Drv_PWM_SetDuty(uint16_t duty_permille)
         Drv_PWM_Stop();
         return HAL_ERROR;
     }
-    /* 100% 时比较值超过周期，不会产生复位事件。 */
+    /* 100% 时比较值超过周期，不会产生复位事件 */
     uint32_t compare = duty_permille == 1000U ? period + 1U :
                        (period * duty_permille + 500U) / 1000U;
     __HAL_HRTIM_SETCOMPARE(&hhrtim1, HRTIM_TIMERINDEX_TIMER_C, HRTIM_COMPAREUNIT_1, compare);
 
     if ((hhrtim1.Instance->sCommonRegs.OENR & HRTIM_OUTPUT_TC1) != 0U) {
-        return HAL_OK; /* 运行中在下一个周期边界装载新值。 */
+        return HAL_OK; /* 运行中在下一个周期边界装载新值 */
     }
     HAL_StatusTypeDef status = HAL_HRTIM_SoftwareUpdate(&hhrtim1, HRTIM_TIMERUPDATE_C);
     if (status == HAL_OK) {
