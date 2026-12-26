@@ -66,19 +66,26 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : CAN2_STB_Pin CS_Accel_Pin RS485_2_DE_Pin RS485_1_DE_Pin */
-  GPIO_InitStruct.Pin = CAN2_STB_Pin|CS_Accel_Pin|RS485_2_DE_Pin|RS485_1_DE_Pin;
+  /*Configure GPIO pins : CAN2_STB_Pin RS485_2_DE_Pin RS485_1_DE_Pin */
+  GPIO_InitStruct.Pin = CAN2_STB_Pin|RS485_2_DE_Pin|RS485_1_DE_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : CS_Gyro_Pin LED_Pin */
-  GPIO_InitStruct.Pin = CS_Gyro_Pin|LED_Pin;
+  /*Configure GPIO pin : CS_Gyro_Pin */
+  GPIO_InitStruct.Pin = CS_Gyro_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+  HAL_GPIO_Init(CS_Gyro_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : CS_Accel_Pin */
+  GPIO_InitStruct.Pin = CS_Accel_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+  HAL_GPIO_Init(CS_Accel_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : INT_Accel_Pin INT_Gyro_Pin */
   GPIO_InitStruct.Pin = INT_Accel_Pin|INT_Gyro_Pin;
@@ -98,6 +105,13 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(USB_PRESENT_N_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : LED_Pin */
+  GPIO_InitStruct.Pin = LED_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(LED_GPIO_Port, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI0_IRQn, 5, 0);

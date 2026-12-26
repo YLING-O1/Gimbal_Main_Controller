@@ -59,7 +59,8 @@ static bool heater_healthy;
 static Struct_PID heater_pid;
 static uint32_t heater_last_update_ms;
 
-static const Drv_SPI_Device devices[] = {
+static const Struct_SPI_Device devices[] =
+{
     [ACCEL] = {&hspi1, CS_Accel_GPIO_Port, CS_Accel_Pin},
     [GYRO]  = {&hspi1, CS_Gyro_GPIO_Port, CS_Gyro_Pin}
 };

@@ -21,7 +21,8 @@
 
 /**
  * @brief 限幅宏 (替代C++的Template)
- * * @param x_ptr 传入数据的指针
+ *
+ * @param x_ptr 传入数据的指针
  * @param min 最小值
  * @param max 最大值
  */
@@ -36,7 +37,8 @@ if (*(x_ptr) < (min)) {         \
 
 /**
  * @brief 求绝对值宏 (替代C++的Template)
- * * @param x 传入数据
+ *
+ * @param x 传入数据
  */
 #define MATH_ABS(x) (((x) > 0) ? (x) : -(x))
 

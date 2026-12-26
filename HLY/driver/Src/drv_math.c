@@ -34,7 +34,7 @@ uint16_t float_to_uint16(float x, float x_min, float x_max, int bits)
  *
  * 低于下限时返回零，高于上限时返回 UINT32_MAX。区间内使用双精度计算并四舍五入
  *
- * @param x 待映射的输入值
+ * @param x       待映射的输入值
  * @param x_min   浮点数最小值
  * @param x_max   浮点数最大值
  * @return uint32_t 映射后的 32 位整数 (范围: 0 ~ 4294967295)
@@ -136,7 +136,7 @@ uint8_t Math_Sum_8(uint8_t *Address, uint32_t Length)
     {
         sum += Address[i];
     }
-    return (sum);
+    return sum;
 }
 
 /**
@@ -155,7 +155,7 @@ uint16_t Math_Sum_16(uint16_t *Address, uint32_t Length)
     {
         sum += Address[i];
     }
-    return (sum);
+    return sum;
 }
 
 /**
@@ -174,7 +174,7 @@ uint32_t Math_Sum_32(uint32_t *Address, uint32_t Length)
     {
         sum += Address[i];
     }
-    return (sum);
+    return sum;
 }
 
 /**
@@ -190,8 +190,8 @@ float Math_Sinc(float x)
     //分母为0则按极限求法
     if (fabsf(x) <= 2.0f * FLT_EPSILON)
     {
-        return (1.0f);
+        return 1.0f;
     }
 
-    return (sinf(x) / x);
+    return sinf(x) / x;
 }

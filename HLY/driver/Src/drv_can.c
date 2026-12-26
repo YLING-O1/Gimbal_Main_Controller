@@ -53,57 +53,57 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
         {
         case RM_Motor_ID_0x201:
         {
-            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN1_0x200_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x202:
         {
-            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN1_0x200_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x203:
         {
-            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN1_0x200_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x204:
         {
-            tmp_tx_data_ptr = &(CAN1_0x200_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN1_0x200_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x205:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN1_0x1FF_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x206:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN1_0x1FF_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x207:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN1_0x1FF_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x208:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FF_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN1_0x1FF_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x209:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN1_0x1FE_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x20A:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN1_0x1FE_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x20B:
         {
-            tmp_tx_data_ptr = &(CAN1_0x1FE_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN1_0x1FE_Tx_Data[4];
         }
         break;
         default:
@@ -116,57 +116,57 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
         {
         case RM_Motor_ID_0x201:
         {
-            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN2_0x200_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x202:
         {
-            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN2_0x200_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x203:
         {
-            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN2_0x200_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x204:
         {
-            tmp_tx_data_ptr = &(CAN2_0x200_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN2_0x200_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x205:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN2_0x1FF_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x206:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN2_0x1FF_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x207:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN2_0x1FF_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x208:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FF_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN2_0x1FF_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x209:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN2_0x1FE_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x20A:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN2_0x1FE_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x20B:
         {
-            tmp_tx_data_ptr = &(CAN2_0x1FE_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN2_0x1FE_Tx_Data[4];
         }
         break;
         default:
@@ -179,57 +179,57 @@ uint8_t *Allocate_Tx_Data(FDCAN_HandleTypeDef *hfdcan, Enum_RM_Motor_ID Motor_ID
         {
         case RM_Motor_ID_0x201:
         {
-            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN3_0x200_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x202:
         {
-            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN3_0x200_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x203:
         {
-            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN3_0x200_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x204:
         {
-            tmp_tx_data_ptr = &(CAN3_0x200_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN3_0x200_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x205:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN3_0x1FF_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x206:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN3_0x1FF_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x207:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN3_0x1FF_Tx_Data[4];
         }
         break;
         case RM_Motor_ID_0x208:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FF_Tx_Data[6]);
+            tmp_tx_data_ptr = &CAN3_0x1FF_Tx_Data[6];
         }
         break;
         case RM_Motor_ID_0x209:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[0]);
+            tmp_tx_data_ptr = &CAN3_0x1FE_Tx_Data[0];
         }
         break;
         case RM_Motor_ID_0x20A:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[2]);
+            tmp_tx_data_ptr = &CAN3_0x1FE_Tx_Data[2];
         }
         break;
         case RM_Motor_ID_0x20B:
         {
-            tmp_tx_data_ptr = &(CAN3_0x1FE_Tx_Data[4]);
+            tmp_tx_data_ptr = &CAN3_0x1FE_Tx_Data[4];
         }
         break;
         default:
@@ -306,8 +306,11 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, FDCAN_Call_Back Callback_Function)
  * @param Filter_ID ID
  * @param Mask_ID 屏蔽位
  */
-void FDCAN_Filter_Mask_Config(FDCAN_HandleTypeDef *hfdcan, uint32_t filter_index, uint32_t filter_config,
-                              uint32_t Filter_ID, uint32_t Mask_ID)
+void FDCAN_Filter_Mask_Config(FDCAN_HandleTypeDef *hfdcan,
+                              uint32_t filter_index,
+                              uint32_t filter_config,
+                              uint32_t Filter_ID,
+                              uint32_t Mask_ID)
 {
     //自定义滤波器结构体名称
     FDCAN_FilterTypeDef FDCAN_filter_mask_structure;
@@ -346,7 +349,7 @@ HAL_StatusTypeDef FDCAN_Send_Data(FDCAN_HandleTypeDef *hfdcan,
         return HAL_ERROR;
     }
 
-    /* 检查标识符类型及对应的 ID 范围。 */
+    /* 检查标识符类型及对应的 ID 范围 */
     if (IdType == FDCAN_STANDARD_ID)
     {
         if (ID > 0x7FFU)
